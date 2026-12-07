@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sicaksoguk-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sicaksoguk_dev
+      POSTGRES_USER: sicaksoguk
+      POSTGRES_PASSWORD: sicaksoguk_dev_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: sicaksoguk-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+volumes:
+  pgdata:
