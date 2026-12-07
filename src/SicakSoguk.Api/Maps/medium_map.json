@@ -1,0 +1,96 @@
+{
+    "difficulty": "Medium",
+    "maxDepth": 5,
+    "nodes": [
+        {
+            "id": "med_root",
+            "parentId": null,
+            "depth": 0
+        },
+        {
+            "id": "med_out",
+            "parentId": "med_root",
+            "depth": 1
+        },
+        {
+            "id": "med_out_gar",
+            "parentId": "med_out",
+            "depth": 2
+        },
+        {
+            "id": "med_out_gar_shd",
+            "parentId": "med_out_gar",
+            "depth": 3
+        },
+        {
+            "id": "med_out_gar_shd_wrk",
+            "parentId": "med_out_gar_shd",
+            "depth": 4
+        },
+        {
+            "id": "med_out_gar_shd_wrk_bag",
+            "parentId": "med_out_gar_shd_wrk",
+            "depth": 5,
+            "leaf": true
+        },
+        {
+            "id": "med_out_gar_shd_wrk_vis",
+            "parentId": "med_out_gar_shd_wrk",
+            "depth": 5,
+            "leaf": true
+        },
+        {
+            "id": "med_out_grg",
+            "parentId": "med_out",
+            "depth": 2
+        },
+        {
+            "id": "med_out_grg_car",
+            "parentId": "med_out_grg",
+            "depth": 3
+        },
+        {
+            "id": "med_out_grg_car_glv",
+            "parentId": "med_out_grg_car",
+            "depth": 4
+        },
+        {
+            "id": "med_out_grg_car_glv_doc",
+            "parentId": "med_out_grg_car_glv",
+            "depth": 5,
+            "leaf": true
+        },
+        {
+            "id": "med_gnd",
+            "parentId": "med_root",
+            "depth": 1
+        },
+        {
+            "id": "med_gnd_liv",
+            "parentId": "med_gnd",
+            "depth": 2
+        },
+        {
+            "id": "med_gnd_liv_tv",
+            "parentId": "med_gnd_liv",
+            "depth": 3
+        },
+        {
+            "id": "med_gnd_liv_tv_cab",
+            "parentId": "med_gnd_liv_tv",
+            "depth": 4
+        },
+        {
+            "id": "med_gnd_liv_tv_cab_alb",
+            "parentId": "med_gnd_liv_tv_cab",
+            "depth": 5,
+            "leaf": true
+        },
+        {
+            "id": "med_gnd_liv_tv_cab_con",
+            "parentId": "med_gnd_liv_tv_cab",
+            "depth": 5,
+            "leaf": true
+        }
+    ]
+}

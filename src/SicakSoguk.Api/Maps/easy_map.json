@@ -1,0 +1,114 @@
+{
+    "difficulty": "Easy",
+    "maxDepth": 4,
+    "nodes": [
+        {
+            "id": "easy_root",
+            "parentId": null,
+            "depth": 0
+        },
+        {
+            "id": "easy_kit",
+            "parentId": "easy_root",
+            "depth": 1
+        },
+        {
+            "id": "easy_kit_frg",
+            "parentId": "easy_kit",
+            "depth": 2
+        },
+        {
+            "id": "easy_kit_frg_frz",
+            "parentId": "easy_kit_frg",
+            "depth": 3
+        },
+        {
+            "id": "easy_kit_frg_frz_ice",
+            "parentId": "easy_kit_frg_frz",
+            "depth": 4,
+            "leaf": true
+        },
+        {
+            "id": "easy_kit_frg_frz_meat",
+            "parentId": "easy_kit_frg_frz",
+            "depth": 4,
+            "leaf": true
+        },
+        {
+            "id": "easy_kit_frg_veg",
+            "parentId": "easy_kit_frg",
+            "depth": 3
+        },
+        {
+            "id": "easy_kit_frg_veg_r",
+            "parentId": "easy_kit_frg_veg",
+            "depth": 4,
+            "leaf": true
+        },
+        {
+            "id": "easy_kit_frg_veg_l",
+            "parentId": "easy_kit_frg_veg",
+            "depth": 4,
+            "leaf": true
+        },
+        {
+            "id": "easy_kit_cnt",
+            "parentId": "easy_kit",
+            "depth": 2
+        },
+        {
+            "id": "easy_kit_cnt_cut",
+            "parentId": "easy_kit_cnt",
+            "depth": 3
+        },
+        {
+            "id": "easy_kit_cnt_cut_knf",
+            "parentId": "easy_kit_cnt_cut",
+            "depth": 4,
+            "leaf": true
+        },
+        {
+            "id": "easy_kit_cnt_cut_spn",
+            "parentId": "easy_kit_cnt_cut",
+            "depth": 4,
+            "leaf": true
+        },
+        {
+            "id": "easy_kid",
+            "parentId": "easy_root",
+            "depth": 1
+        },
+        {
+            "id": "easy_kid_toy",
+            "parentId": "easy_kid",
+            "depth": 2
+        },
+        {
+            "id": "easy_kid_toy_dol",
+            "parentId": "easy_kid_toy",
+            "depth": 3
+        },
+        {
+            "id": "easy_kid_toy_dol_hat",
+            "parentId": "easy_kid_toy_dol",
+            "depth": 4,
+            "leaf": true
+        },
+        {
+            "id": "easy_kid_dsk",
+            "parentId": "easy_kid",
+            "depth": 2
+        },
+        {
+            "id": "easy_kid_dsk_top",
+            "parentId": "easy_kid_dsk",
+            "depth": 3
+        },
+        {
+            "id": "easy_kid_dsk_top_pen",
+            "parentId": "easy_kid_dsk_top",
+            "depth": 4,
+            "leaf": true
+        }
+    ]
+}

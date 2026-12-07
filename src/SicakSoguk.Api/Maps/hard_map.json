@@ -1,0 +1,131 @@
+{
+    "difficulty": "Hard",
+    "maxDepth": 7,
+    "nodes": [
+        {
+            "id": "hard_root",
+            "parentId": null,
+            "depth": 0
+        },
+        {
+            "id": "hard_b1",
+            "parentId": "hard_root",
+            "depth": 1
+        },
+        {
+            "id": "hard_b1_f1",
+            "parentId": "hard_b1",
+            "depth": 2
+        },
+        {
+            "id": "hard_b1_f3",
+            "parentId": "hard_b1",
+            "depth": 2
+        },
+        {
+            "id": "hard_b1_f3_a11",
+            "parentId": "hard_b1_f3",
+            "depth": 3
+        },
+        {
+            "id": "hard_b1_f3_a12",
+            "parentId": "hard_b1_f3",
+            "depth": 3
+        },
+        {
+            "id": "hard_b1_f3_a12_kit",
+            "parentId": "hard_b1_f3_a12",
+            "depth": 4
+        },
+        {
+            "id": "hard_b1_f3_a12_bed",
+            "parentId": "hard_b1_f3_a12",
+            "depth": 4
+        },
+        {
+            "id": "hard_b1_f3_a12_bed_wrd",
+            "parentId": "hard_b1_f3_a12_bed",
+            "depth": 5
+        },
+        {
+            "id": "hard_b1_f3_a12_bed_wrd_coat",
+            "parentId": "hard_b1_f3_a12_bed_wrd",
+            "depth": 6
+        },
+        {
+            "id": "hard_b1_f3_a12_bed_wrd_coat_blk",
+            "parentId": "hard_b1_f3_a12_bed_wrd_coat",
+            "depth": 7,
+            "leaf": true
+        },
+        {
+            "id": "hard_b1_f3_a12_bed_wrd_coat_gry",
+            "parentId": "hard_b1_f3_a12_bed_wrd_coat",
+            "depth": 7,
+            "leaf": true
+        },
+        {
+            "id": "hard_b1_f3_a12_bed_wrd_coat_sum",
+            "parentId": "hard_b1_f3_a12_bed_wrd_coat",
+            "depth": 7,
+            "leaf": true
+        },
+        {
+            "id": "hard_b1_f3_a12_bath",
+            "parentId": "hard_b1_f3_a12",
+            "depth": 4
+        },
+        {
+            "id": "hard_b1_f3_a12_bath_mir",
+            "parentId": "hard_b1_f3_a12_bath",
+            "depth": 5
+        },
+        {
+            "id": "hard_b1_f3_a12_bath_mir_aid",
+            "parentId": "hard_b1_f3_a12_bath_mir",
+            "depth": 6
+        },
+        {
+            "id": "hard_b1_f3_a12_bath_mir_aid_bnd",
+            "parentId": "hard_b1_f3_a12_bath_mir_aid",
+            "depth": 7,
+            "leaf": true
+        },
+        {
+            "id": "hard_common",
+            "parentId": "hard_root",
+            "depth": 1
+        },
+        {
+            "id": "hard_common_pool",
+            "parentId": "hard_common",
+            "depth": 2
+        },
+        {
+            "id": "hard_common_pool_lck",
+            "parentId": "hard_common_pool",
+            "depth": 3
+        },
+        {
+            "id": "hard_common_pool_lck_men",
+            "parentId": "hard_common_pool_lck",
+            "depth": 4
+        },
+        {
+            "id": "hard_common_pool_lck_men_box",
+            "parentId": "hard_common_pool_lck_men",
+            "depth": 5
+        },
+        {
+            "id": "hard_common_pool_lck_men_box_42",
+            "parentId": "hard_common_pool_lck_men_box",
+            "depth": 6
+        },
+        {
+            "id": "hard_common_pool_lck_men_box_42_bag",
+            "parentId": "hard_common_pool_lck_men_box_42",
+            "depth": 7,
+            "leaf": true
+        }
+    ]
+}
