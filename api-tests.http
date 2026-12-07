@@ -1,0 +1,21 @@
+@baseUrl = http://localhost:5000
+
+### 1. Misafir Girişi Yap (Token ve 3 Bilet Al)
+# @name login
+POST {{baseUrl}}/api/auth/guest
+Content-Type: application/json
+
+{
+  "deviceId": "macbook-fatih-test-001",
+  "displayName": "Fatih",
+  "preferredLocale": "tr"
+}
+
+### 2. Cüzdanımı Sorgula (JWT Korumalı)
+@token = {{login.response.body.accessToken}}
+GET {{baseUrl}}/api/wallet/me
+Authorization: Bearer {{token}}
+
+### 3. 1 Bilet Harca (2 Bilet Kalmalı)
+POST {{baseUrl}}/api/wallet/consume-test
+Authorization: Bearer {{token}}

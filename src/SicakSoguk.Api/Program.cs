@@ -1,5 +1,13 @@
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using SicakSoguk.Api.Data;
+using SicakSoguk.Api.Data.Entities;
+using SicakSoguk.Api.Services;
+using SicakSoguk.Shared;
+using SicakSoguk.Shared.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,8 +17,129 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
+builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddScoped<WalletService>();
+
+var jwtSection = builder.Configuration.GetSection("Jwt");
+var secretKey = jwtSection["SecretKey"]
+    ?? throw new InvalidOperationException("Jwt:SecretKey ayarı eksik.");
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtSection["Issuer"],
+            ValidAudience = jwtSection["Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey))
+        };
+
+        // Faz 2 SignalR bağlantılarında query string üzerinden gelen token'ı okuma hazırlığı
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/game"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
+    });
+
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", utc = DateTimeOffset.UtcNow }));
+
+// 1. Cihaz Kimliği ile Misafir Girişi / Kayıt
+app.MapPost("/api/auth/guest", async (
+    GuestLoginRequest request,
+    AppDbContext db,
+    JwtTokenService jwtService,
+    WalletService walletService,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.DeviceId) || request.DeviceId.Length > 128)
+        return Results.BadRequest(new { error = "Geçersiz cihaz kimliği." });
+
+    var cleanName = string.IsNullOrWhiteSpace(request.DisplayName)
+        ? $"Oyuncu_{Random.Shared.Next(1000, 9999)}"
+        : request.DisplayName.Trim();
+
+    if (cleanName.Length > 32)
+        cleanName = cleanName[..32];
+
+    var user = await db.Users
+        .Include(u => u.Wallet)
+        .FirstOrDefaultAsync(u => u.DeviceId == request.DeviceId, ct);
+
+    if (user is null)
+    {
+        user = new UserProfile
+        {
+            DeviceId = request.DeviceId.Trim(),
+            DisplayName = cleanName,
+            PreferredLocale = string.IsNullOrWhiteSpace(request.PreferredLocale) ? "tr" : request.PreferredLocale.Trim(),
+            Wallet = new TicketWallet
+            {
+                TicketsRemaining = GameConstants.FreeTicketsPerDay,
+                LastResetDateUtc = DateOnly.FromDateTime(DateTime.UtcNow)
+            }
+        };
+
+        db.Users.Add(user);
+        await db.SaveChangesAsync(ct);
+    }
+
+    var walletDto = await walletService.GetOrRefreshWalletAsync(user.Id, ct);
+    var token = jwtService.GenerateToken(user);
+
+    return Results.Ok(new AuthResponse(user.Id, user.DisplayName, token, walletDto));
+});
+
+// 2. Korumalı Cüzdan Sorgulama
+app.MapGet("/api/wallet/me", async (
+    ClaimsPrincipal principal,
+    WalletService walletService,
+    CancellationToken ct) =>
+{
+    var userIdStr = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!Guid.TryParse(userIdStr, out var userId))
+        return Results.Unauthorized();
+
+    var wallet = await walletService.GetOrRefreshWalletAsync(userId, ct);
+    return Results.Ok(wallet);
+}).RequireAuthorization();
+
+// 3. Test Amaçlı 1 Bilet Harcama
+app.MapPost("/api/wallet/consume-test", async (
+    ClaimsPrincipal principal,
+    WalletService walletService,
+    CancellationToken ct) =>
+{
+    var userIdStr = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!Guid.TryParse(userIdStr, out var userId))
+        return Results.Unauthorized();
+
+    bool consumed = await walletService.TryConsumeTicketAsync(userId, ct);
+    if (!consumed)
+        return Results.BadRequest(new { error = "Yetersiz bilet hakkı." });
+
+    var wallet = await walletService.GetOrRefreshWalletAsync(userId, ct);
+    return Results.Ok(wallet);
+}).RequireAuthorization();
 
 app.Run();
