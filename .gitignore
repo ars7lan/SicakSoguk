@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+.vscode/*.log
+appsettings.Development.json
+.env
+*.aab
+*.ipa
+TestResults/
