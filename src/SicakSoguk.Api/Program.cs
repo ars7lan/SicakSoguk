@@ -8,6 +8,8 @@ using SicakSoguk.Api.Data.Entities;
 using SicakSoguk.Api.Services;
 using SicakSoguk.Shared;
 using SicakSoguk.Shared.Contracts;
+using SicakSoguk.Api.Engine;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,6 +23,8 @@ builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddSingleton<MapCatalogService>();
 builder.Services.AddSingleton<LcaEngine>();
+builder.Services.AddSingleton<RoomManagerService>();
+
 
 
 var jwtSection = builder.Configuration.GetSection("Jwt");
@@ -180,6 +184,77 @@ app.MapPost("/api/maps/evaluate-test", (
     });
 });
 
+// 6. Yeni Oda Oluştur
+app.MapPost("/api/rooms", async (
+    RoomSettingsDto settings,
+    ClaimsPrincipal principal,
+    RoomManagerService roomManager) =>
+{
+    var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    var displayName = principal.FindFirstValue(ClaimTypes.Name) ?? "Oyuncu";
+    if (string.IsNullOrEmpty(userId)) return Results.Unauthorized();
+
+    var snapshot = await roomManager.CreateRoomAsync(userId, displayName, settings);
+    return Results.Ok(snapshot);
+}).RequireAuthorization();
+
+// 7. Mevcut Odaya Katıl
+app.MapPost("/api/rooms/{roomCode}/join", async (
+    string roomCode,
+    ClaimsPrincipal principal,
+    RoomManagerService roomManager) =>
+{
+    var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    var displayName = principal.FindFirstValue(ClaimTypes.Name) ?? "Oyuncu";
+    if (string.IsNullOrEmpty(userId)) return Results.Unauthorized();
+
+    var snapshot = await roomManager.JoinRoomAsync(roomCode, userId, displayName);
+    return Results.Ok(snapshot);
+}).RequireAuthorization();
+
+// 8. Oyunu Başlat
+app.MapPost("/api/rooms/{roomCode}/start", async (
+    string roomCode,
+    ClaimsPrincipal principal,
+    RoomManagerService roomManager) =>
+{
+    var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (string.IsNullOrEmpty(userId)) return Results.Unauthorized();
+
+    var room = roomManager.GetRoomOrThrow(roomCode);
+    var snapshot = await room.StartGameAsync(userId);
+    return Results.Ok(snapshot);
+}).RequireAuthorization();
+
+// 9. Hamleyi Kilitle
+app.MapPost("/api/rooms/{roomCode}/lock", async (
+    string roomCode,
+    LockMoveRequest request,
+    ClaimsPrincipal principal,
+    RoomManagerService roomManager) =>
+{
+    var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (string.IsNullOrEmpty(userId)) return Results.Unauthorized();
+
+    var room = roomManager.GetRoomOrThrow(roomCode);
+    var reveal = await room.LockMoveAsync(userId, request.LeafNodeId);
+
+    return reveal is null
+        ? Results.Ok(new { locked = true, waitingForOthers = true })
+        : Results.Ok(new { locked = true, waitingForOthers = false, reveal });
+}).RequireAuthorization();
+
+// 10. Oda Durumunu ve Kalan Süreyi Sorgula
+app.MapGet("/api/rooms/{roomCode}", async (
+    string roomCode,
+    RoomManagerService roomManager) =>
+{
+    var room = roomManager.GetRoomOrThrow(roomCode);
+    var (snapshot, remainingSeconds) = await room.GetStateAsync();
+    return Results.Ok(new { snapshot, remainingSeconds });
+}).RequireAuthorization();
+
+
 
 app.Run();
 
@@ -188,4 +263,6 @@ public sealed record LcaTestRequest(
     string? SecretLeafId,
     string GuessLeafId,
     int RemainingSeconds = 10);
+public sealed record LockMoveRequest(string LeafNodeId);
+
 

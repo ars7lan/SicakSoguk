@@ -33,3 +33,53 @@ Content-Type: application/json
   "guessLeafId": "hard_b1_f3_a12_bed_wrd_coat_gry",
   "remainingSeconds": 11
 }
+
+### 6. İkinci Oyuncu Girişi (Rakip Token Al)
+# @name rivalLogin
+POST {{baseUrl}}/api/auth/guest
+Content-Type: application/json
+
+{
+  "deviceId": "macbook-rakip-test-002",
+  "displayName": "Ahmet",
+  "preferredLocale": "tr"
+}
+
+### 7. Fatih Oda Kursun (Kolay Harita, 15 sn)
+# @name createRoom
+POST {{baseUrl}}/api/rooms
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "difficulty": "Easy",
+  "roundDurationSeconds": 15
+}
+
+### 8. Ahmet Odaya Katılsın
+@roomCode = {{createRoom.response.body.roomCode}}
+@rivalToken = {{rivalLogin.response.body.accessToken}}
+POST {{baseUrl}}/api/rooms/{{roomCode}}/join
+Authorization: Bearer {{rivalToken}}
+
+### 9. Fatih Oyunu Başlatsın
+POST {{baseUrl}}/api/rooms/{{roomCode}}/start
+Authorization: Bearer {{token}}
+
+### 10. Fatih Hamle Kilitlesin (Beklemede Kalmalı)
+POST {{baseUrl}}/api/rooms/{{roomCode}}/lock
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "leafNodeId": "easy_kit_frg_frz_ice"
+}
+
+### 11. Ahmet de Hamle Kilitlesin (Tur Erken Kapanmalı ve Blöf Asimetrisi Görünmeli!)
+POST {{baseUrl}}/api/rooms/{{roomCode}}/lock
+Authorization: Bearer {{rivalToken}}
+Content-Type: application/json
+
+{
+  "leafNodeId": "easy_kid_dsk_top_pen"
+}
