@@ -19,6 +19,9 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<WalletService>();
+builder.Services.AddSingleton<MapCatalogService>();
+builder.Services.AddSingleton<LcaEngine>();
+
 
 var jwtSection = builder.Configuration.GetSection("Jwt");
 var secretKey = jwtSection["SecretKey"]
@@ -142,4 +145,47 @@ app.MapPost("/api/wallet/consume-test", async (
     return Results.Ok(wallet);
 }).RequireAuthorization();
 
+// 4. Harita Ağacını Seçilen Dilde Getir
+app.MapGet("/api/maps/{difficulty}", (
+    Difficulty difficulty,
+    string? locale,
+    MapCatalogService catalog) =>
+{
+    var nodes = catalog.GetLocalizedMap(difficulty, locale ?? "tr");
+    return Results.Ok(nodes);
+});
+
+// 5. LCA Sıcaklık ve Puan Test Endpoint'i
+app.MapPost("/api/maps/evaluate-test", (
+    LcaTestRequest request,
+    MapCatalogService catalog,
+    LcaEngine lcaEngine) =>
+{
+    string secretId = string.IsNullOrWhiteSpace(request.SecretLeafId)
+        ? catalog.PickRandomSecretLeaf(request.Difficulty)
+        : request.SecretLeafId;
+
+    var eval = lcaEngine.Evaluate(request.Difficulty, secretId, request.GuessLeafId);
+    int points = Scoring.PointsFor(eval.Temperature, request.RemainingSeconds);
+
+    return Results.Ok(new
+    {
+        secretLeafId = secretId,
+        guessLeafId = request.GuessLeafId,
+        temperature = eval.Temperature.ToString(),
+        commonDepth = eval.CommonDepth,
+        lcaNodeId = eval.LcaNodeId,
+        topCategoryId = eval.TopCategoryId,
+        points
+    });
+});
+
+
 app.Run();
+
+public sealed record LcaTestRequest(
+    Difficulty Difficulty,
+    string? SecretLeafId,
+    string GuessLeafId,
+    int RemainingSeconds = 10);
+

@@ -19,3 +19,17 @@ Authorization: Bearer {{token}}
 ### 3. 1 Bilet Harca (2 Bilet Kalmalı)
 POST {{baseUrl}}/api/wallet/consume-test
 Authorization: Bearer {{token}}
+
+### 4. Zor Haritayı Türkçe Getir
+GET {{baseUrl}}/api/maps/Hard?locale=tr
+
+### 5. LCA Motorunu Test Et (Aynı Mont Dolabı -> VeryHot / 300 Puan Beklenir)
+POST {{baseUrl}}/api/maps/evaluate-test
+Content-Type: application/json
+
+{
+  "difficulty": "Hard",
+  "secretLeafId": "hard_b1_f3_a12_bed_wrd_coat_blk",
+  "guessLeafId": "hard_b1_f3_a12_bed_wrd_coat_gry",
+  "remainingSeconds": 11
+}
