@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SicakSoguk.Api/SicakSoguk.Api.csproj" />
+    <Project Path="src/SicakSoguk.Maui/SicakSoguk.Maui.csproj" />
+    <Project Path="src/SicakSoguk.Shared/SicakSoguk.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SicakSoguk.Tests/SicakSoguk.Tests.csproj" />
+  </Folder>
+</Solution>
