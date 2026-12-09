@@ -1,4 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
+using SicakSoguk.Maui.ViewModels;
+using SicakSoguk.Maui.Views;
 
 namespace SicakSoguk.Maui;
 
@@ -13,7 +15,22 @@ public static class MauiProgram
 			{
 				fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
 				fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
+				fonts.AddFont("Nunito-ExtraBold.ttf", "NunitoExtraBold");
+				fonts.AddFont("DMSans-Medium.ttf", "DMSansMedium");
+				fonts.AddFont("DMSans-Bold.ttf", "DMSansBold");
 			});
+
+		// ViewModels
+		builder.Services.AddTransient<HomeViewModel>();
+		builder.Services.AddTransient<LobbyViewModel>();
+		builder.Services.AddTransient<GameRoundViewModel>();
+		builder.Services.AddTransient<RoundRevealViewModel>();
+
+		// Pages
+		builder.Services.AddTransient<HomePage>();
+		builder.Services.AddTransient<LobbyPage>();
+		builder.Services.AddTransient<GameRoundPage>();
+		builder.Services.AddTransient<RoundRevealPage>();
 
 #if DEBUG
 		builder.Logging.AddDebug();

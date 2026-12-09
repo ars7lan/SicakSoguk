@@ -1,0 +1,341 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="SicakSoguk.Maui.Views.HomePage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:converters="clr-namespace:SicakSoguk.Maui.Converters"
+    xmlns:shared="clr-namespace:SicakSoguk.Shared;assembly=SicakSoguk.Shared"
+    xmlns:contracts="clr-namespace:SicakSoguk.Shared.Contracts;assembly=SicakSoguk.Shared"
+    xmlns:vm="clr-namespace:SicakSoguk.Maui.ViewModels"
+    x:DataType="vm:HomeViewModel"
+    Shell.NavBarIsVisible="False">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <converters:InitialLetterConverter x:Key="InitialLetterConverter" />
+            <converters:SegmentedMatchBackgroundConverter x:Key="SegmentedMatchBackgroundConverter" />
+            <converters:SegmentedMatchTextColorConverter x:Key="SegmentedMatchTextColorConverter" />
+            <converters:BluffToggleTrackColorConverter x:Key="BluffToggleTrackColorConverter" />
+            <converters:BluffToggleKnobAlignmentConverter x:Key="BluffToggleKnobAlignmentConverter" />
+            <converters:NullToBoolConverter x:Key="NullToBoolConverter" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout
+            MaximumWidthRequest="448"
+            HorizontalOptions="Fill"
+            Padding="16,16,16,24"
+            Spacing="16">
+
+            <!-- Top Native Bar -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <!-- Left Profile Avatar + Name -->
+                <HorizontalStackLayout Grid.Column="0" Spacing="8" VerticalOptions="Center">
+                    <Border
+                        WidthRequest="40"
+                        HeightRequest="40"
+                        BackgroundColor="{StaticResource WarmSurfaceColor}"
+                        Stroke="{StaticResource InkColor}"
+                        StrokeThickness="2"
+                        StrokeShape="Ellipse">
+                        <Border.Shadow>
+                            <Shadow Brush="{StaticResource InkColor}" Offset="0,3" Radius="0" Opacity="1" />
+                        </Border.Shadow>
+                        <Label
+                            Text="{Binding DisplayName, Converter={StaticResource InitialLetterConverter}}"
+                            Style="{StaticResource TitleMediumStyle}"
+                            HorizontalOptions="Center"
+                            VerticalOptions="Center" />
+                    </Border>
+                    <Label
+                        Text="{Binding DisplayName}"
+                        FontFamily="DMSansBold"
+                        FontSize="16"
+                        TextColor="{StaticResource InkColor}"
+                        VerticalOptions="Center" />
+                </HorizontalStackLayout>
+
+                <!-- Right Ticket Pill + History Button -->
+                <HorizontalStackLayout Grid.Column="1" Spacing="8" VerticalOptions="Center">
+                    <Border Style="{StaticResource SecondaryPillStyle}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding OpenTicketsInfoCommand}" />
+                        </Border.GestureRecognizers>
+                        <HorizontalStackLayout Spacing="4" VerticalOptions="Center">
+                            <Path
+                                WidthRequest="16"
+                                HeightRequest="14"
+                                Fill="{StaticResource CoralColor}"
+                                VerticalOptions="Center"
+                                Data="M2,2 H14 V5 A1.5,1.5 0 0,0 14,9 V12 H2 V9 A1.5,1.5 0 0,0 2,5 Z" />
+                            <Label
+                                Text="{Binding TicketCount, StringFormat='{0} Bilet'}"
+                                FontFamily="DMSansBold"
+                                FontSize="13"
+                                TextColor="{StaticResource InkColor}"
+                                VerticalOptions="Center" />
+                        </HorizontalStackLayout>
+                    </Border>
+
+                    <Border Style="{StaticResource TactileIconButtonStyle}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding OpenHistoryCommand}" />
+                        </Border.GestureRecognizers>
+                        <Path
+                            WidthRequest="20"
+                            HeightRequest="20"
+                            Stroke="{StaticResource InkColor}"
+                            StrokeThickness="2"
+                            StrokeLineCap="Round"
+                            StrokeLineJoin="Round"
+                            HorizontalOptions="Center"
+                            VerticalOptions="Center"
+                            Data="M3,10 A7,7 0 1,1 5,15 M3,4 V10 H9 M10,6 V10 L13,12" />
+                    </Border>
+                </HorizontalStackLayout>
+            </Grid>
+
+            <!-- Center Playful Title + Dual-Tone Pin Logo -->
+            <HorizontalStackLayout
+                HorizontalOptions="Center"
+                Spacing="8"
+                Margin="0,4,0,0">
+                <Grid WidthRequest="36" HeightRequest="36" VerticalOptions="Center">
+                    <!-- Left Cobalt Half -->
+                    <Path
+                        Fill="{StaticResource CobaltColor}"
+                        Stroke="{StaticResource InkColor}"
+                        StrokeThickness="2.5"
+                        StrokeLineJoin="Round"
+                        Data="M18,3 C11.925,3 7,7.925 7,14 C7,22.25 18,33 18,33 Z" />
+                    <!-- Right Coral Half -->
+                    <Path
+                        Fill="{StaticResource CoralColor}"
+                        Stroke="{StaticResource InkColor}"
+                        StrokeThickness="2.5"
+                        StrokeLineJoin="Round"
+                        Data="M18,3 C24.075,3 29,7.925 29,14 C29,22.25 18,33 18,33 Z" />
+                    <!-- Inner White Circle -->
+                    <Ellipse
+                        WidthRequest="9"
+                        HeightRequest="9"
+                        Fill="{StaticResource CardSurfaceColor}"
+                        Stroke="{StaticResource InkColor}"
+                        StrokeThickness="2.5"
+                        HorizontalOptions="Center"
+                        VerticalOptions="Start"
+                        Margin="0,9.5,0,0" />
+                </Grid>
+                <Label
+                    Text="Sıcak Soğuk"
+                    Style="{StaticResource DisplayTitleStyle}"
+                    VerticalOptions="Center" />
+            </HorizontalStackLayout>
+
+            <!-- Main White Card: Yeni Oda Kur -->
+            <Border Style="{StaticResource TactileCardStyle}">
+                <VerticalStackLayout Spacing="16">
+                    <Label Text="Yeni Oda Kur" Style="{StaticResource HeadlineMediumStyle}" />
+
+                    <!-- Harita Boyutu -->
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="Harita Boyutu" Style="{StaticResource LabelMediumBoldStyle}" />
+                        <Border Style="{StaticResource TactileSubtleContainerStyle}">
+                            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
+                                <Button
+                                    Grid.Column="0"
+                                    Text="Kolay"
+                                    Style="{StaticResource SegmentedTabButtonStyle}"
+                                    BackgroundColor="{Binding SelectedDifficulty, Converter={StaticResource SegmentedMatchBackgroundConverter}, ConverterParameter=Easy}"
+                                    TextColor="{Binding SelectedDifficulty, Converter={StaticResource SegmentedMatchTextColorConverter}, ConverterParameter=Easy}"
+                                    Command="{Binding SelectDifficultyCommand}"
+                                    CommandParameter="{x:Static shared:Difficulty.Easy}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Text="Orta"
+                                    Style="{StaticResource SegmentedTabButtonStyle}"
+                                    BackgroundColor="{Binding SelectedDifficulty, Converter={StaticResource SegmentedMatchBackgroundConverter}, ConverterParameter=Medium}"
+                                    TextColor="{Binding SelectedDifficulty, Converter={StaticResource SegmentedMatchTextColorConverter}, ConverterParameter=Medium}"
+                                    Command="{Binding SelectDifficultyCommand}"
+                                    CommandParameter="{x:Static shared:Difficulty.Medium}" />
+                                <Button
+                                    Grid.Column="2"
+                                    Text="Zor (7 Adım)"
+                                    Style="{StaticResource SegmentedTabButtonStyle}"
+                                    BackgroundColor="{Binding SelectedDifficulty, Converter={StaticResource SegmentedMatchBackgroundConverter}, ConverterParameter=Hard}"
+                                    TextColor="{Binding SelectedDifficulty, Converter={StaticResource SegmentedMatchTextColorConverter}, ConverterParameter=Hard}"
+                                    Command="{Binding SelectDifficultyCommand}"
+                                    CommandParameter="{x:Static shared:Difficulty.Hard}" />
+                            </Grid>
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <!-- Tur Süresi -->
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="Tur Süresi" Style="{StaticResource LabelMediumBoldStyle}" />
+                        <Border Style="{StaticResource TactileSubtleContainerStyle}">
+                            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
+                                <Button
+                                    Grid.Column="0"
+                                    Text="10 sn"
+                                    Style="{StaticResource SegmentedTabButtonStyle}"
+                                    BackgroundColor="{Binding SelectedRoundDurationSeconds, Converter={StaticResource SegmentedMatchBackgroundConverter}, ConverterParameter=10}"
+                                    TextColor="{Binding SelectedRoundDurationSeconds, Converter={StaticResource SegmentedMatchTextColorConverter}, ConverterParameter=10}"
+                                    Command="{Binding SelectRoundDurationCommand}">
+                                    <Button.CommandParameter>
+                                        <x:Int32>10</x:Int32>
+                                    </Button.CommandParameter>
+                                </Button>
+                                <Button
+                                    Grid.Column="1"
+                                    Text="15 sn"
+                                    Style="{StaticResource SegmentedTabButtonStyle}"
+                                    BackgroundColor="{Binding SelectedRoundDurationSeconds, Converter={StaticResource SegmentedMatchBackgroundConverter}, ConverterParameter=15}"
+                                    TextColor="{Binding SelectedRoundDurationSeconds, Converter={StaticResource SegmentedMatchTextColorConverter}, ConverterParameter=15}"
+                                    Command="{Binding SelectRoundDurationCommand}">
+                                    <Button.CommandParameter>
+                                        <x:Int32>15</x:Int32>
+                                    </Button.CommandParameter>
+                                </Button>
+                                <Button
+                                    Grid.Column="2"
+                                    Text="20 sn"
+                                    Style="{StaticResource SegmentedTabButtonStyle}"
+                                    BackgroundColor="{Binding SelectedRoundDurationSeconds, Converter={StaticResource SegmentedMatchBackgroundConverter}, ConverterParameter=20}"
+                                    TextColor="{Binding SelectedRoundDurationSeconds, Converter={StaticResource SegmentedMatchTextColorConverter}, ConverterParameter=20}"
+                                    Command="{Binding SelectRoundDurationCommand}">
+                                    <Button.CommandParameter>
+                                        <x:Int32>20</x:Int32>
+                                    </Button.CommandParameter>
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <!-- Blöf Modu Row -->
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Padding="0,4">
+                        <VerticalStackLayout Grid.Column="0" VerticalOptions="Center" Spacing="2">
+                            <Label
+                                Text="Blöf Modu"
+                                FontFamily="DMSansBold"
+                                FontSize="16"
+                                TextColor="{StaticResource InkColor}" />
+                            <Label
+                                Text="Rakipler sıcaklığını göremez"
+                                Style="{StaticResource BodyMutedStyle}" />
+                        </VerticalStackLayout>
+
+                        <Border
+                            Grid.Column="1"
+                            WidthRequest="56"
+                            HeightRequest="32"
+                            Padding="2"
+                            Stroke="{StaticResource InkColor}"
+                            StrokeThickness="2"
+                            StrokeShape="RoundRectangle 16"
+                            BackgroundColor="{Binding IsBluffMode, Converter={StaticResource BluffToggleTrackColorConverter}}"
+                            VerticalOptions="Center">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding ToggleBluffModeCommand}" />
+                            </Border.GestureRecognizers>
+                            <Border
+                                WidthRequest="24"
+                                HeightRequest="24"
+                                BackgroundColor="{StaticResource CardSurfaceColor}"
+                                Stroke="{StaticResource InkColor}"
+                                StrokeThickness="2"
+                                StrokeShape="Ellipse"
+                                HorizontalOptions="{Binding IsBluffMode, Converter={StaticResource BluffToggleKnobAlignmentConverter}}"
+                                VerticalOptions="Center" />
+                        </Border>
+                    </Grid>
+
+                    <!-- Primary Action: Oda Oluştur -->
+                    <Button
+                        Text="Oda Oluştur"
+                        Style="{StaticResource CoralButtonStyle}"
+                        Command="{Binding CreateRoomCommand}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Bottom Card: Odaya Katıl -->
+            <Border Style="{StaticResource TactileCardStyle}">
+                <VerticalStackLayout Spacing="12">
+                    <Label Text="Odaya Katıl" Style="{StaticResource TitleMediumStyle}" />
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Grid Grid.Column="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                            <Border Grid.Column="0" Style="{StaticResource RoomCodeCellBorderStyle}">
+                                <Entry
+                                    x:Name="CodeEntry1"
+                                    Text="{Binding CodeChar1}"
+                                    MaxLength="1"
+                                    FontFamily="NunitoExtraBold"
+                                    FontSize="20"
+                                    TextColor="{StaticResource InkColor}"
+                                    HorizontalTextAlignment="Center"
+                                    VerticalTextAlignment="Center"
+                                    TextTransform="Uppercase"
+                                    TextChanged="OnCodeEntryTextChanged" />
+                            </Border>
+                            <Border Grid.Column="1" Style="{StaticResource RoomCodeCellBorderStyle}">
+                                <Entry
+                                    x:Name="CodeEntry2"
+                                    Text="{Binding CodeChar2}"
+                                    MaxLength="1"
+                                    FontFamily="NunitoExtraBold"
+                                    FontSize="20"
+                                    TextColor="{StaticResource InkColor}"
+                                    HorizontalTextAlignment="Center"
+                                    VerticalTextAlignment="Center"
+                                    TextTransform="Uppercase"
+                                    TextChanged="OnCodeEntryTextChanged" />
+                            </Border>
+                            <Border Grid.Column="2" Style="{StaticResource RoomCodeCellBorderStyle}">
+                                <Entry
+                                    x:Name="CodeEntry3"
+                                    Text="{Binding CodeChar3}"
+                                    MaxLength="1"
+                                    FontFamily="NunitoExtraBold"
+                                    FontSize="20"
+                                    TextColor="{StaticResource InkColor}"
+                                    HorizontalTextAlignment="Center"
+                                    VerticalTextAlignment="Center"
+                                    TextTransform="Uppercase"
+                                    TextChanged="OnCodeEntryTextChanged" />
+                            </Border>
+                            <Border Grid.Column="3" Style="{StaticResource RoomCodeCellBorderStyle}">
+                                <Entry
+                                    x:Name="CodeEntry4"
+                                    Text="{Binding CodeChar4}"
+                                    MaxLength="1"
+                                    FontFamily="NunitoExtraBold"
+                                    FontSize="20"
+                                    TextColor="{StaticResource InkColor}"
+                                    HorizontalTextAlignment="Center"
+                                    VerticalTextAlignment="Center"
+                                    TextTransform="Uppercase"
+                                    TextChanged="OnCodeEntryTextChanged" />
+                            </Border>
+                        </Grid>
+
+                        <Button
+                            Grid.Column="1"
+                            Text="Gir"
+                            Style="{StaticResource InkButtonStyle}"
+                            Command="{Binding JoinRoomCommand}" />
+                    </Grid>
+
+                    <Label
+                        Text="{Binding JoinErrorMessage}"
+                        IsVisible="{Binding JoinErrorMessage, Converter={StaticResource NullToBoolConverter}}"
+                        FontFamily="DMSansBold"
+                        FontSize="13"
+                        TextColor="{StaticResource TempVeryHotColor}" />
+                </VerticalStackLayout>
+            </Border>
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

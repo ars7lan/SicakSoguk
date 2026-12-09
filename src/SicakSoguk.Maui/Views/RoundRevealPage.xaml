@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="SicakSoguk.Maui.Views.RoundRevealPage"
+    x:Name="RoundRevealRoot"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:converters="clr-namespace:SicakSoguk.Maui.Converters"
+    xmlns:shared="clr-namespace:SicakSoguk.Shared;assembly=SicakSoguk.Shared"
+    xmlns:contracts="clr-namespace:SicakSoguk.Shared.Contracts;assembly=SicakSoguk.Shared"
+    xmlns:vm="clr-namespace:SicakSoguk.Maui.ViewModels"
+    x:DataType="vm:RoundRevealViewModel"
+    Shell.NavBarIsVisible="False">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <converters:InitialLetterConverter x:Key="InitialLetterConverter" />
+            <converters:TemperatureToColorConverter x:Key="TemperatureToColorConverter" />
+            <converters:TemperatureToTextColorConverter x:Key="TemperatureToTextColorConverter" />
+            <converters:TemperatureToLabelConverter x:Key="TemperatureToLabelConverter" />
+            <converters:IsRivalMaskedMultiConverter x:Key="IsRivalMaskedMultiConverter" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <Grid
+        MaximumWidthRequest="448"
+        HorizontalOptions="Fill"
+        RowDefinitions="Auto,Auto,*,Auto"
+        Padding="16"
+        RowSpacing="14">
+
+        <!-- Row 0: Header ("3. Tur Sonucu" + 5s Progress Bar) -->
+        <VerticalStackLayout Grid.Row="0" Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <Label
+                    Grid.Column="0"
+                    Text="{Binding RoundReveal.RoundNumber, StringFormat='{0}. Tur Sonucu'}"
+                    FontFamily="NunitoExtraBold"
+                    FontSize="24"
+                    TextColor="{StaticResource InkColor}"
+                    VerticalOptions="Center" />
+
+                <Border Grid.Column="1" Style="{StaticResource SecondaryPillStyle}" VerticalOptions="Center">
+                    <Label
+                        Text="{Binding RemainingSeconds, StringFormat='{0} sn'}"
+                        FontFamily="NunitoExtraBold"
+                        FontSize="14"
+                        TextColor="{StaticResource InkColor}" />
+                </Border>
+            </Grid>
+
+            <!-- Tactile 5s Progress Bar -->
+            <Border
+                BackgroundColor="{StaticResource SubtleSurfaceColor}"
+                Stroke="{StaticResource InkColor}"
+                StrokeThickness="2"
+                StrokeShape="RoundRectangle 10"
+                Padding="2"
+                HeightRequest="16">
+                <ProgressBar
+                    Progress="{Binding RevealProgress}"
+                    ProgressColor="{StaticResource CoralColor}"
+                    BackgroundColor="Transparent" />
+            </Border>
+        </VerticalStackLayout>
+
+        <!-- Row 1: Target Found Victory Banner -->
+        <Border
+            Grid.Row="1"
+            IsVisible="{Binding RoundReveal.TargetFound}"
+            BackgroundColor="{StaticResource GreenTintColor}"
+            Stroke="{StaticResource InkColor}"
+            StrokeThickness="2"
+            StrokeShape="RoundRectangle 14"
+            Padding="14,12">
+            <Border.Shadow>
+                <Shadow Brush="{StaticResource InkColor}" Offset="0,3" Radius="0" Opacity="1" />
+            </Border.Shadow>
+            <HorizontalStackLayout Spacing="10" HorizontalOptions="Center">
+                <Path
+                    WidthRequest="20"
+                    HeightRequest="20"
+                    Fill="{StaticResource TempExactColor}"
+                    Stroke="{StaticResource InkColor}"
+                    StrokeThickness="2"
+                    VerticalOptions="Center"
+                    Data="M10,2 A8,8 0 1,0 18,10 A8,8 0 1,0 10,2 Z" />
+                <Label
+                    Text="Tam İsabet! Hedef Bulundu!"
+                    FontFamily="NunitoExtraBold"
+                    FontSize="17"
+                    TextColor="{StaticResource SuccessInkColor}"
+                    VerticalOptions="Center" />
+            </HorizontalStackLayout>
+        </Border>
+
+        <!-- Row 2: Asymmetric Bluff Cards CollectionView -->
+        <CollectionView
+            Grid.Row="2"
+            ItemsSource="{Binding RoundReveal.Results}"
+            SelectionMode="None">
+            <CollectionView.ItemsLayout>
+                <LinearItemsLayout Orientation="Vertical" ItemSpacing="12" />
+            </CollectionView.ItemsLayout>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="contracts:PlayerRevealDto">
+                    <Border Style="{StaticResource TactileCardStyle}">
+                        <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
+
+                            <!-- Card Header: Avatar + Name + Score -->
+                            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                <Border
+                                    Grid.Column="0"
+                                    WidthRequest="38"
+                                    HeightRequest="38"
+                                    BackgroundColor="{StaticResource WarmSurfaceColor}"
+                                    Stroke="{StaticResource InkColor}"
+                                    StrokeThickness="2"
+                                    StrokeShape="Ellipse">
+                                    <Label
+                                        Text="{Binding DisplayName, Converter={StaticResource InitialLetterConverter}}"
+                                        FontFamily="NunitoExtraBold"
+                                        FontSize="16"
+                                        TextColor="{StaticResource InkColor}"
+                                        HorizontalOptions="Center"
+                                        VerticalOptions="Center" />
+                                </Border>
+
+                                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                                    <Label
+                                        Text="{Binding DisplayName}"
+                                        FontFamily="DMSansBold"
+                                        FontSize="16"
+                                        TextColor="{StaticResource InkColor}" />
+                                    <Label
+                                        Text="{Binding TotalScore, StringFormat='Toplam {0} Puan'}"
+                                        Style="{StaticResource BodyMutedStyle}" />
+                                </VerticalStackLayout>
+
+                                <Border
+                                    Grid.Column="2"
+                                    BackgroundColor="{StaticResource SubtleSurfaceColor}"
+                                    Stroke="{StaticResource InkColor}"
+                                    StrokeThickness="1.5"
+                                    StrokeShape="RoundRectangle 10"
+                                    Padding="10,5"
+                                    VerticalOptions="Center">
+                                    <Label
+                                        Text="{Binding RoundPoints, StringFormat='+{0}'}"
+                                        FontFamily="NunitoExtraBold"
+                                        FontSize="14"
+                                        TextColor="{StaticResource InkColor}" />
+                                </Border>
+                            </Grid>
+
+                            <!-- Visible Full Temperature State (Current User OR OpenTemperatureMode == true) -->
+                            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <Grid.IsVisible>
+                                    <MultiBinding Converter="{StaticResource IsRivalMaskedMultiConverter}" ConverterParameter="Invert">
+                                        <Binding Path="UserId" />
+                                        <Binding Path="BindingContext.CurrentUserId" Source="{x:Reference RoundRevealRoot}" x:DataType="{x:Null}" />
+                                        <Binding Path="BindingContext.IsOpenTemperatureMode" Source="{x:Reference RoundRevealRoot}" x:DataType="{x:Null}" />
+                                    </MultiBinding>
+                                </Grid.IsVisible>
+
+                                <VerticalStackLayout Grid.Column="0" VerticalOptions="Center" Spacing="2">
+                                    <Label
+                                        Text="{Binding TopCategoryId}"
+                                        Style="{StaticResource LabelMediumBoldStyle}" />
+                                    <Label
+                                        Text="{Binding SelectedLeafId}"
+                                        FontFamily="DMSansBold"
+                                        FontSize="15"
+                                        TextColor="{StaticResource InkColor}"
+                                        LineBreakMode="TailTruncation" />
+                                </VerticalStackLayout>
+
+                                <Border
+                                    Grid.Column="1"
+                                    BackgroundColor="{Binding Temperature, Converter={StaticResource TemperatureToColorConverter}}"
+                                    Stroke="{StaticResource InkColor}"
+                                    StrokeThickness="2"
+                                    StrokeShape="RoundRectangle 12"
+                                    Padding="12,8"
+                                    VerticalOptions="Center">
+                                    <Label
+                                        Text="{Binding Temperature, Converter={StaticResource TemperatureToLabelConverter}}"
+                                        FontFamily="NunitoExtraBold"
+                                        FontSize="14"
+                                        TextColor="{Binding Temperature, Converter={StaticResource TemperatureToTextColorConverter}}" />
+                                </Border>
+                            </Grid>
+
+                            <!-- Masked Bluff State ("Gizli Seçim" for Rivals when Bluff Mode active) -->
+                            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <Grid.IsVisible>
+                                    <MultiBinding Converter="{StaticResource IsRivalMaskedMultiConverter}">
+                                        <Binding Path="UserId" />
+                                        <Binding Path="BindingContext.CurrentUserId" Source="{x:Reference RoundRevealRoot}" x:DataType="{x:Null}" />
+                                        <Binding Path="BindingContext.IsOpenTemperatureMode" Source="{x:Reference RoundRevealRoot}" x:DataType="{x:Null}" />
+                                    </MultiBinding>
+                                </Grid.IsVisible>
+
+                                <VerticalStackLayout Grid.Column="0" VerticalOptions="Center" Spacing="2">
+                                    <Label
+                                        Text="{Binding TopCategoryId}"
+                                        Style="{StaticResource LabelMediumBoldStyle}" />
+                                    <Label
+                                        Text="Rakipler sıcaklığı göremez"
+                                        Style="{StaticResource BodyMutedStyle}" />
+                                </VerticalStackLayout>
+
+                                <Border
+                                    Grid.Column="1"
+                                    BackgroundColor="{StaticResource MutedSurfaceColor}"
+                                    Stroke="{StaticResource InkColor}"
+                                    StrokeThickness="2"
+                                    StrokeShape="RoundRectangle 12"
+                                    Padding="12,8"
+                                    VerticalOptions="Center">
+                                    <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                        <Path
+                                            WidthRequest="14"
+                                            HeightRequest="16"
+                                            Stroke="{StaticResource InkColor}"
+                                            StrokeThickness="2"
+                                            StrokeLineJoin="Round"
+                                            VerticalOptions="Center"
+                                            Data="M3,7 H11 V14 H3 Z M4.5,7 V4.5 A2.5,2.5 0 0,1 9.5,4.5 V7" />
+                                        <Label
+                                            Text="Gizli Seçim"
+                                            FontFamily="DMSansBold"
+                                            FontSize="13"
+                                            TextColor="{StaticResource InkColor}"
+                                            VerticalOptions="Center" />
+                                    </HorizontalStackLayout>
+                                </Border>
+                            </Grid>
+
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <!-- Row 3: Proceed Action -->
+        <Button
+            Grid.Row="3"
+            Text="{Binding NextActionText}"
+            Style="{StaticResource CoralButtonStyle}"
+            Command="{Binding ProceedToNextCommand}" />
+
+    </Grid>
+</ContentPage>

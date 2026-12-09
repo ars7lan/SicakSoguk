@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="SicakSoguk.Maui.Views.LobbyPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:converters="clr-namespace:SicakSoguk.Maui.Converters"
+    xmlns:shared="clr-namespace:SicakSoguk.Shared;assembly=SicakSoguk.Shared"
+    xmlns:contracts="clr-namespace:SicakSoguk.Shared.Contracts;assembly=SicakSoguk.Shared"
+    xmlns:vm="clr-namespace:SicakSoguk.Maui.ViewModels"
+    x:DataType="vm:LobbyViewModel"
+    Shell.NavBarIsVisible="False">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <converters:InitialLetterConverter x:Key="InitialLetterConverter" />
+            <converters:DifficultyToLabelConverter x:Key="DifficultyToLabelConverter" />
+            <converters:OpenModeToBluffLabelConverter x:Key="OpenModeToBluffLabelConverter" />
+            <converters:InverseBoolConverter x:Key="InverseBoolConverter" />
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <Grid
+        MaximumWidthRequest="448"
+        HorizontalOptions="Fill"
+        RowDefinitions="Auto,*,Auto"
+        Padding="16"
+        RowSpacing="14">
+
+        <!-- Top Bar -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <Border Grid.Column="0" Style="{StaticResource TactileIconButtonStyle}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding LeaveLobbyCommand}" />
+                </Border.GestureRecognizers>
+                <Path
+                    WidthRequest="18"
+                    HeightRequest="18"
+                    Stroke="{StaticResource InkColor}"
+                    StrokeThickness="2.2"
+                    StrokeLineCap="Round"
+                    StrokeLineJoin="Round"
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    Data="M14,9 H4 M9,4 L4,9 L9,14" />
+            </Border>
+
+            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                <Label Text="Oda Lobisi" Style="{StaticResource HeadlineMediumStyle}" />
+                <HorizontalStackLayout Spacing="6">
+                    <Label
+                        Text="{Binding RoomSnapshot.Settings.Difficulty, Converter={StaticResource DifficultyToLabelConverter}}"
+                        Style="{StaticResource BodyMutedStyle}" />
+                    <Label Text="·" Style="{StaticResource BodyMutedStyle}" />
+                    <Label
+                        Text="{Binding RoomSnapshot.Settings.RoundDurationSeconds, StringFormat='{0} sn'}"
+                        Style="{StaticResource BodyMutedStyle}" />
+                    <Label Text="·" Style="{StaticResource BodyMutedStyle}" />
+                    <Label
+                        Text="{Binding RoomSnapshot.Settings.OpenTemperatureMode, Converter={StaticResource OpenModeToBluffLabelConverter}}"
+                        Style="{StaticResource BodyMutedStyle}" />
+                </HorizontalStackLayout>
+            </VerticalStackLayout>
+
+            <Border Grid.Column="2" Style="{StaticResource SecondaryPillStyle}" VerticalOptions="Center">
+                <Label
+                    Text="{Binding RoomSnapshot.Players.Count, StringFormat='{0}/4'}"
+                    FontFamily="DMSansBold"
+                    FontSize="13"
+                    TextColor="{StaticResource InkColor}" />
+            </Border>
+        </Grid>
+
+        <!-- Scrollable Content: Room Code + 2x2 Players + Chat -->
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Spacing="14">
+
+                <!-- Large Room Code Card ("K7M9" + Copy Button) -->
+                <Border Style="{StaticResource TactileCardStyle}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
+                            <Label
+                                Text="Oda Kodu"
+                                Style="{StaticResource LabelMediumBoldStyle}" />
+                            <Label
+                                Text="{Binding RoomSnapshot.RoomCode}"
+                                FontFamily="NunitoExtraBold"
+                                FontSize="36"
+                                CharacterSpacing="4"
+                                TextColor="{StaticResource InkColor}" />
+                        </VerticalStackLayout>
+
+                        <Border
+                            Grid.Column="1"
+                            BackgroundColor="{StaticResource WarmSurfaceColor}"
+                            Stroke="{StaticResource InkColor}"
+                            StrokeThickness="2"
+                            StrokeShape="RoundRectangle 12"
+                            Padding="14,10"
+                            VerticalOptions="Center">
+                            <Border.Shadow>
+                                <Shadow Brush="{StaticResource InkColor}" Offset="0,3" Radius="0" Opacity="1" />
+                            </Border.Shadow>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding CopyRoomCodeCommand}" />
+                            </Border.GestureRecognizers>
+                            <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                <Path
+                                    WidthRequest="16"
+                                    HeightRequest="16"
+                                    Stroke="{StaticResource InkColor}"
+                                    StrokeThickness="2"
+                                    StrokeLineJoin="Round"
+                                    VerticalOptions="Center"
+                                    Data="M5,5 H13 V14 H5 Z M3,11 H2 V2 H11 V3" />
+                                <Label
+                                    Text="Kopyala"
+                                    IsVisible="{Binding IsCodeCopied, Converter={StaticResource InverseBoolConverter}}"
+                                    FontFamily="DMSansBold"
+                                    FontSize="13"
+                                    TextColor="{StaticResource InkColor}"
+                                    VerticalOptions="Center" />
+                                <Label
+                                    Text="Kopyalandı!"
+                                    IsVisible="{Binding IsCodeCopied}"
+                                    FontFamily="DMSansBold"
+                                    FontSize="13"
+                                    TextColor="{StaticResource SuccessInkColor}"
+                                    VerticalOptions="Center" />
+                            </HorizontalStackLayout>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- 2x2 Player Grid + "+ Bot Ekle" Slot -->
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Grid.Column="0" Text="Oyuncular" Style="{StaticResource TitleMediumStyle}" />
+                        <Label
+                            Grid.Column="1"
+                            Text="En az 2 kişi"
+                            Style="{StaticResource BodyMutedStyle}"
+                            VerticalOptions="Center" />
+                    </Grid>
+
+                    <CollectionView
+                        ItemsSource="{Binding RoomSnapshot.Players}"
+                        SelectionMode="None">
+                        <CollectionView.ItemsLayout>
+                            <GridItemsLayout
+                                Orientation="Vertical"
+                                Span="2"
+                                HorizontalItemSpacing="10"
+                                VerticalItemSpacing="10" />
+                        </CollectionView.ItemsLayout>
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="contracts:PlayerLobbyDto">
+                                <Border
+                                    BackgroundColor="{StaticResource CardSurfaceColor}"
+                                    Stroke="{StaticResource InkColor}"
+                                    StrokeThickness="2"
+                                    StrokeShape="RoundRectangle 14"
+                                    Padding="12">
+                                    <Border.Shadow>
+                                        <Shadow Brush="{StaticResource InkColor}" Offset="0,3" Radius="0" Opacity="1" />
+                                    </Border.Shadow>
+                                    <VerticalStackLayout Spacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <!-- Avatar Initial -->
+                                            <Border
+                                                Grid.Column="0"
+                                                WidthRequest="36"
+                                                HeightRequest="36"
+                                                BackgroundColor="{StaticResource WarmSurfaceColor}"
+                                                Stroke="{StaticResource InkColor}"
+                                                StrokeThickness="2"
+                                                StrokeShape="Ellipse">
+                                                <Label
+                                                    Text="{Binding DisplayName, Converter={StaticResource InitialLetterConverter}}"
+                                                    FontFamily="NunitoExtraBold"
+                                                    FontSize="16"
+                                                    TextColor="{StaticResource InkColor}"
+                                                    HorizontalOptions="Center"
+                                                    VerticalOptions="Center" />
+                                            </Border>
+
+                                            <!-- Host Crown -->
+                                            <Border
+                                                Grid.Column="2"
+                                                IsVisible="{Binding IsHost}"
+                                                BackgroundColor="{StaticResource WarmSurfaceColor}"
+                                                Stroke="{StaticResource InkColor}"
+                                                StrokeThickness="1.5"
+                                                StrokeShape="RoundRectangle 8"
+                                                Padding="6,3"
+                                                VerticalOptions="Center">
+                                                <HorizontalStackLayout Spacing="3">
+                                                    <Path
+                                                        WidthRequest="12"
+                                                        HeightRequest="10"
+                                                        Fill="{StaticResource CoralColor}"
+                                                        Stroke="{StaticResource InkColor}"
+                                                        StrokeThickness="1.2"
+                                                        Data="M1,9 L2,3 L5,6 L6,1 L7,6 L10,3 L11,9 Z" />
+                                                    <Label
+                                                        Text="Kurucu"
+                                                        FontFamily="DMSansBold"
+                                                        FontSize="11"
+                                                        TextColor="{StaticResource InkColor}" />
+                                                </HorizontalStackLayout>
+                                            </Border>
+
+                                            <!-- Bot Badge -->
+                                            <Border
+                                                Grid.Column="2"
+                                                IsVisible="{Binding IsBot}"
+                                                BackgroundColor="{StaticResource CobaltTintColor}"
+                                                Stroke="{StaticResource InkColor}"
+                                                StrokeThickness="1.5"
+                                                StrokeShape="RoundRectangle 8"
+                                                Padding="6,3"
+                                                VerticalOptions="Center">
+                                                <Label
+                                                    Text="BOT"
+                                                    FontFamily="DMSansBold"
+                                                    FontSize="11"
+                                                    TextColor="{StaticResource CobaltColor}" />
+                                            </Border>
+                                        </Grid>
+
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <Label
+                                                Grid.Column="0"
+                                                Text="{Binding DisplayName}"
+                                                FontFamily="DMSansBold"
+                                                FontSize="15"
+                                                TextColor="{StaticResource InkColor}"
+                                                LineBreakMode="TailTruncation" />
+                                            <Label
+                                                Grid.Column="1"
+                                                IsVisible="{Binding IsReady}"
+                                                Text="Hazır"
+                                                FontFamily="DMSansBold"
+                                                FontSize="12"
+                                                TextColor="{StaticResource SuccessInkColor}"
+                                                VerticalOptions="Center" />
+                                        </Grid>
+                                    </VerticalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+
+                    <!-- "+ Bot Ekle" Slot -->
+                    <Border
+                        IsVisible="{Binding CanAddBot}"
+                        BackgroundColor="{StaticResource SubtleSurfaceColor}"
+                        Stroke="{StaticResource InkColor}"
+                        StrokeThickness="2"
+                        StrokeDashArray="4,3"
+                        StrokeShape="RoundRectangle 14"
+                        Padding="14,12">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding AddBotCommand}" />
+                        </Border.GestureRecognizers>
+                        <HorizontalStackLayout HorizontalOptions="Center" Spacing="8">
+                            <Path
+                                WidthRequest="16"
+                                HeightRequest="16"
+                                Stroke="{StaticResource InkColor}"
+                                StrokeThickness="2.2"
+                                StrokeLineCap="Round"
+                                VerticalOptions="Center"
+                                Data="M8,2 V14 M2,8 H14" />
+                            <Label
+                                Text="+ Bot Ekle"
+                                FontFamily="DMSansBold"
+                                FontSize="14"
+                                TextColor="{StaticResource InkColor}"
+                                VerticalOptions="Center" />
+                        </HorizontalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+
+                <!-- Lobby Chat Card -->
+                <Border Style="{StaticResource TactileCardStyle}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Oda Sohbeti" Style="{StaticResource TitleMediumStyle}" />
+
+                        <CollectionView
+                            ItemsSource="{Binding ChatMessages}"
+                            HeightRequest="132"
+                            SelectionMode="None">
+                            <CollectionView.ItemsLayout>
+                                <LinearItemsLayout Orientation="Vertical" ItemSpacing="6" />
+                            </CollectionView.ItemsLayout>
+                            <CollectionView.ItemTemplate>
+                                <DataTemplate x:DataType="contracts:ChatMessageDto">
+                                    <Border
+                                        BackgroundColor="{StaticResource SubtleSurfaceColor}"
+                                        StrokeThickness="0"
+                                        StrokeShape="RoundRectangle 10"
+                                        Padding="10,6">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                            <Label
+                                                Grid.Column="0"
+                                                Text="{Binding SenderName, StringFormat='{0}:'}"
+                                                FontFamily="DMSansBold"
+                                                FontSize="13"
+                                                TextColor="{StaticResource InkColor}" />
+                                            <Label
+                                                Grid.Column="1"
+                                                Text="{Binding Content}"
+                                                FontFamily="DMSansMedium"
+                                                FontSize="13"
+                                                TextColor="{StaticResource InkMutedColor}" />
+                                            <Label
+                                                Grid.Column="2"
+                                                Text="{Binding SentAtUtc, StringFormat='{0:HH:mm}'}"
+                                                FontFamily="DMSansMedium"
+                                                FontSize="11"
+                                                TextColor="{StaticResource InkMutedColor}"
+                                                VerticalOptions="Center" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </CollectionView.ItemTemplate>
+                        </CollectionView>
+
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Border
+                                Grid.Column="0"
+                                BackgroundColor="{StaticResource PageBackgroundColor}"
+                                Stroke="{StaticResource InkColor}"
+                                StrokeThickness="2"
+                                StrokeShape="RoundRectangle 12"
+                                HeightRequest="44"
+                                Padding="10,0">
+                                <Entry
+                                    Text="{Binding ChatInputText}"
+                                    Placeholder="Mesaj yaz..."
+                                    PlaceholderColor="{StaticResource InkMutedColor}"
+                                    FontFamily="DMSansMedium"
+                                    FontSize="14"
+                                    TextColor="{StaticResource InkColor}"
+                                    ReturnCommand="{Binding SendChatMessageCommand}" />
+                            </Border>
+
+                            <Button
+                                Grid.Column="1"
+                                Text="Gönder"
+                                Style="{StaticResource InkButtonStyle}"
+                                HeightRequest="44"
+                                Command="{Binding SendChatMessageCommand}" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Bottom Primary Action: Oyunu Başlat (1 Bilet) -->
+        <Button
+            Grid.Row="2"
+            Text="Oyunu Başlat (1 Bilet)"
+            Style="{StaticResource CoralButtonStyle}"
+            IsEnabled="{Binding CanStartGame}"
+            Command="{Binding StartGameCommand}" />
+
+    </Grid>
+</ContentPage>

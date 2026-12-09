@@ -1,0 +1,466 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="SicakSoguk.Maui.Views.GameRoundPage"
+    x:Name="GameRoundRoot"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:converters="clr-namespace:SicakSoguk.Maui.Converters"
+    xmlns:shared="clr-namespace:SicakSoguk.Shared;assembly=SicakSoguk.Shared"
+    xmlns:contracts="clr-namespace:SicakSoguk.Shared.Contracts;assembly=SicakSoguk.Shared"
+    xmlns:vm="clr-namespace:SicakSoguk.Maui.ViewModels"
+    x:DataType="vm:GameRoundViewModel"
+    Shell.NavBarIsVisible="False">
+
+    <ContentPage.Resources>
+        <ResourceDictionary>
+            <converters:InitialLetterConverter x:Key="InitialLetterConverter"/>
+            <converters:InverseBoolConverter x:Key="InverseBoolConverter"/>
+            <converters:NullToBoolConverter x:Key="NullToBoolConverter"/>
+            <converters:SelectedNodeStrokeConverter x:Key="SelectedNodeStrokeConverter"/>
+            <converters:SelectedNodeBackgroundConverter x:Key="SelectedNodeBackgroundConverter"/>
+            <converters:CountdownWarningBackgroundConverter x:Key="CountdownWarningBackgroundConverter"/>
+            <converters:CountdownWarningTextColorConverter x:Key="CountdownWarningTextColorConverter"/>
+            <converters:CountdownWarningBrushConverter x:Key="CountdownWarningBrushConverter"/>
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <Grid
+        MaximumWidthRequest="448"
+        HorizontalOptions="Fill"
+        RowDefinitions="Auto,Auto,Auto,*,Auto"
+        Padding="16"
+        RowSpacing="12">
+
+        <!-- Row 0: HUD ("Tur 3/7" + Countdown Pill) -->
+        <Grid Grid.Row="0"
+              ColumnDefinitions="*,Auto"
+              ColumnSpacing="10">
+            <VerticalStackLayout Grid.Column="0"
+                                 VerticalOptions="Center"
+                                 Spacing="2">
+                <Label FontFamily="NunitoExtraBold"
+                       FontSize="24"
+                       TextColor="{StaticResource InkColor}">
+                    <Label.FormattedText>
+                        <FormattedString>
+                            <Span Text="Tur "/>
+                            <Span Text="{Binding RoomSnapshot.CurrentRound}"/>
+                            <Span Text="/"/>
+                            <Span Text="{Binding RoomSnapshot.TotalRounds}"/>
+                        </FormattedString>
+                    </Label.FormattedText>
+                </Label>
+                <Label
+                    Text="{Binding SelectionStatusText}"
+                    Style="{StaticResource BodyMutedStyle}"
+                    LineBreakMode="TailTruncation"/>
+            </VerticalStackLayout>
+
+            <Border
+                Grid.Column="1"
+                Style="{StaticResource SecondaryPillStyle}"
+                BackgroundColor="{Binding RemainingSeconds, Converter={StaticResource CountdownWarningBackgroundConverter}}"
+                VerticalOptions="Center">
+                <HorizontalStackLayout Spacing="6"
+                                       VerticalOptions="Center">
+                    <Path
+                        WidthRequest="16"
+                        HeightRequest="16"
+                        Stroke="{Binding RemainingSeconds, Converter={StaticResource CountdownWarningBrushConverter}}"
+                        StrokeThickness="2"
+                        StrokeLineCap="Round"
+                        VerticalOptions="Center"
+                        Data="M8,2 A6,6 0 1,0 14,8 A6,6 0 1,0 8,2 Z M8,4.5 V8 L10.5,9.5"/>
+                    <Label
+                        Text="{Binding RemainingSeconds, StringFormat='{0} sn'}"
+                        FontFamily="NunitoExtraBold"
+                        FontSize="15"
+                        TextColor="{Binding RemainingSeconds, Converter={StaticResource CountdownWarningTextColorConverter}}"
+                        VerticalOptions="Center"/>
+                </HorizontalStackLayout>
+            </Border>
+        </Grid>
+
+        <!-- Row 1: Player Lock Checkmarks Strip -->
+        <CollectionView
+            Grid.Row="1"
+            ItemsSource="{Binding RoomSnapshot.Players}"
+            HeightRequest="46"
+            SelectionMode="None">
+            <CollectionView.ItemsLayout>
+                <LinearItemsLayout Orientation="Horizontal"
+                                   ItemSpacing="8"/>
+            </CollectionView.ItemsLayout>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="contracts:PlayerLobbyDto">
+                    <Border
+                        BackgroundColor="{StaticResource CardSurfaceColor}"
+                        Stroke="{StaticResource InkColor}"
+                        StrokeThickness="2"
+                        StrokeShape="RoundRectangle 20"
+                        Padding="10,6"
+                        VerticalOptions="Center">
+                        <HorizontalStackLayout Spacing="6"
+                                               VerticalOptions="Center">
+                            <Border
+                                WidthRequest="24"
+                                HeightRequest="24"
+                                BackgroundColor="{StaticResource WarmSurfaceColor}"
+                                Stroke="{StaticResource InkColor}"
+                                StrokeThickness="1.5"
+                                StrokeShape="Ellipse">
+                                <Label
+                                    Text="{Binding DisplayName, Converter={StaticResource InitialLetterConverter}}"
+                                    FontFamily="NunitoExtraBold"
+                                    FontSize="12"
+                                    TextColor="{StaticResource InkColor}"
+                                    HorizontalOptions="Center"
+                                    VerticalOptions="Center"/>
+                            </Border>
+                            <Label
+                                Text="{Binding DisplayName}"
+                                FontFamily="DMSansBold"
+                                FontSize="13"
+                                TextColor="{StaticResource InkColor}"
+                                VerticalOptions="Center"/>
+                            <!-- Locked Checkmark -->
+                            <Border
+                                IsVisible="{Binding IsReady}"
+                                WidthRequest="18"
+                                HeightRequest="18"
+                                BackgroundColor="{StaticResource TempExactColor}"
+                                Stroke="{StaticResource InkColor}"
+                                StrokeThickness="1.5"
+                                StrokeShape="Ellipse"
+                                VerticalOptions="Center">
+                                <Path
+                                    WidthRequest="10"
+                                    HeightRequest="8"
+                                    Stroke="{StaticResource OnInkColor}"
+                                    StrokeThickness="2"
+                                    StrokeLineCap="Round"
+                                    StrokeLineJoin="Round"
+                                    HorizontalOptions="Center"
+                                    VerticalOptions="Center"
+                                    Data="M1.5,4 L4,6.5 L8.5,1.5"/>
+                            </Border>
+                        </HorizontalStackLayout>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <!-- Row 2: Horizontal Breadcrumb Bar -->
+        <Border
+            Grid.Row="2"
+            BackgroundColor="{StaticResource SubtleSurfaceColor}"
+            Stroke="{StaticResource InkColor}"
+            StrokeThickness="2"
+            StrokeShape="RoundRectangle 12"
+            Padding="8,6">
+            <Grid ColumnDefinitions="Auto,*"
+                  ColumnSpacing="6">
+                <Border
+                    Grid.Column="0"
+                    BackgroundColor="{StaticResource CardSurfaceColor}"
+                    Stroke="{StaticResource InkColor}"
+                    StrokeThickness="1.5"
+                    StrokeShape="RoundRectangle 8"
+                    Padding="10,6">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding NavigateToRootCommand}"/>
+                    </Border.GestureRecognizers>
+                    <Label
+                        Text="Harita"
+                        FontFamily="DMSansBold"
+                        FontSize="13"
+                        TextColor="{StaticResource InkColor}"
+                        VerticalOptions="Center"/>
+                </Border>
+
+                <CollectionView
+                    Grid.Column="1"
+                    ItemsSource="{Binding BreadcrumbNodes}"
+                    HeightRequest="34"
+                    SelectionMode="None">
+                    <CollectionView.ItemsLayout>
+                        <LinearItemsLayout Orientation="Horizontal"
+                                           ItemSpacing="6"/>
+                    </CollectionView.ItemsLayout>
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="shared:MapNodeDto">
+                            <HorizontalStackLayout Spacing="6"
+                                                   VerticalOptions="Center">
+                                <Label
+                                    Text="›"
+                                    FontFamily="DMSansBold"
+                                    FontSize="16"
+                                    TextColor="{StaticResource InkMutedColor}"
+                                    VerticalOptions="Center"/>
+                                <Border
+                                    BackgroundColor="{StaticResource CardSurfaceColor}"
+                                    Stroke="{StaticResource InkColor}"
+                                    StrokeThickness="1.5"
+                                    StrokeShape="RoundRectangle 8"
+                                    Padding="10,5">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer
+                                            x:DataType="{x:Null}"
+                                            Command="{Binding BindingContext.NavigateBreadcrumbCommand, Source={x:Reference GameRoundRoot}}"
+                                            CommandParameter="{Binding .}"/>
+                                    </Border.GestureRecognizers>
+                                    <Label
+                                        Text="{Binding Name}"
+                                        FontFamily="DMSansBold"
+                                        FontSize="13"
+                                        TextColor="{StaticResource InkColor}"
+                                        VerticalOptions="Center"/>
+                                </Border>
+                            </HorizontalStackLayout>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+            </Grid>
+        </Border>
+
+        <!-- Row 3: Hierarchical CollectionView for MapNodeDto Drill-Down + Inline Chat Overlay -->
+        <Grid Grid.Row="3">
+            <CollectionView
+                ItemsSource="{Binding VisibleNodes}"
+                SelectionMode="None">
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout Orientation="Vertical"
+                                       ItemSpacing="10"/>
+                </CollectionView.ItemsLayout>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="shared:MapNodeDto">
+                        <Border
+                            StrokeThickness="2"
+                            StrokeShape="RoundRectangle 14"
+                            Padding="16,14">
+                            <Border.Shadow>
+                                <Shadow Brush="{StaticResource InkColor}"
+                                        Offset="0,3"
+                                        Radius="0"
+                                        Opacity="1"/>
+                            </Border.Shadow>
+                            <Border.Stroke>
+                                <MultiBinding Converter="{StaticResource SelectedNodeStrokeConverter}">
+                                    <Binding Path="Id"/>
+                                    <Binding Path="BindingContext.SelectedNodeId"
+                                             Source="{x:Reference GameRoundRoot}"
+                                             x:DataType="{x:Null}"/>
+                                </MultiBinding>
+                            </Border.Stroke>
+                            <Border.BackgroundColor>
+                                <MultiBinding Converter="{StaticResource SelectedNodeBackgroundConverter}">
+                                    <Binding Path="Id"/>
+                                    <Binding Path="BindingContext.SelectedNodeId"
+                                             Source="{x:Reference GameRoundRoot}"
+                                             x:DataType="{x:Null}"/>
+                                </MultiBinding>
+                            </Border.BackgroundColor>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    x:DataType="{x:Null}"
+                                    Command="{Binding BindingContext.SelectNodeCommand, Source={x:Reference GameRoundRoot}}"
+                                    CommandParameter="{Binding .}"/>
+                            </Border.GestureRecognizers>
+
+                            <Grid ColumnDefinitions="Auto,*,Auto"
+                                  ColumnSpacing="12">
+                                <!-- Node Type Indicator -->
+                                <Border
+                                    Grid.Column="0"
+                                    WidthRequest="36"
+                                    HeightRequest="36"
+                                    BackgroundColor="{StaticResource SubtleSurfaceColor}"
+                                    Stroke="{StaticResource InkColor}"
+                                    StrokeThickness="1.5"
+                                    StrokeShape="RoundRectangle 10"
+                                    VerticalOptions="Center">
+                                    <Grid>
+                                        <!-- Category Folder Icon (!IsLeaf) -->
+                                        <Path
+                                            IsVisible="{Binding IsLeaf, Converter={StaticResource InverseBoolConverter}}"
+                                            WidthRequest="18"
+                                            HeightRequest="16"
+                                            Stroke="{StaticResource CobaltColor}"
+                                            StrokeThickness="2"
+                                            StrokeLineJoin="Round"
+                                            HorizontalOptions="Center"
+                                            VerticalOptions="Center"
+                                            Data="M2,4 H7 L9,6 H16 V14 H2 Z"/>
+                                        <!-- Leaf Map Pin Icon (IsLeaf) -->
+                                        <Path
+                                            IsVisible="{Binding IsLeaf}"
+                                            WidthRequest="16"
+                                            HeightRequest="20"
+                                            Fill="{StaticResource CoralColor}"
+                                            Stroke="{StaticResource InkColor}"
+                                            StrokeThickness="1.8"
+                                            HorizontalOptions="Center"
+                                            VerticalOptions="Center"
+                                            Data="M8,1 C4.7,1 2,3.7 2,7 C2,11.5 8,18 8,18 C8,18 14,11.5 14,7 C14,3.7 11.3,1 8,1 Z"/>
+                                    </Grid>
+                                </Border>
+
+                                <VerticalStackLayout Grid.Column="1"
+                                                     VerticalOptions="Center"
+                                                     Spacing="2">
+                                    <Label
+                                        Text="{Binding Name}"
+                                        FontFamily="DMSansBold"
+                                        FontSize="16"
+                                        TextColor="{StaticResource InkColor}"/>
+                                    <Label
+                                        IsVisible="{Binding IsLeaf, Converter={StaticResource InverseBoolConverter}}"
+                                        Text="Alt bölgeleri aç"
+                                        Style="{StaticResource BodyMutedStyle}"/>
+                                    <Label
+                                        IsVisible="{Binding IsLeaf}"
+                                        Text="Hedef nokta"
+                                        FontFamily="DMSansBold"
+                                        FontSize="12"
+                                        TextColor="{StaticResource CoralColor}"/>
+                                </VerticalStackLayout>
+
+                                <!-- Right Disclosure Chevron (!IsLeaf) -->
+                                <Path
+                                    Grid.Column="2"
+                                    IsVisible="{Binding IsLeaf, Converter={StaticResource InverseBoolConverter}}"
+                                    WidthRequest="10"
+                                    HeightRequest="16"
+                                    Stroke="{StaticResource InkMutedColor}"
+                                    StrokeThickness="2.2"
+                                    StrokeLineCap="Round"
+                                    StrokeLineJoin="Round"
+                                    VerticalOptions="Center"
+                                    Data="M2,2 L8,8 L2,14"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <!-- Toggleable Chat Panel -->
+            <Border
+                IsVisible="{Binding IsChatOpen}"
+                Style="{StaticResource TactileCardStyle}"
+                VerticalOptions="End"
+                Margin="0,8,0,0">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Grid.Column="0"
+                               Text="Tur Sohbeti"
+                               Style="{StaticResource TitleMediumStyle}"/>
+                        <Label
+                            Grid.Column="1"
+                            Text="Kapat"
+                            FontFamily="DMSansBold"
+                            FontSize="13"
+                            TextColor="{StaticResource CoralColor}"
+                            VerticalOptions="Center">
+                            <Label.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding ToggleChatCommand}"/>
+                            </Label.GestureRecognizers>
+                        </Label>
+                    </Grid>
+
+                    <CollectionView
+                        ItemsSource="{Binding ChatMessages}"
+                        HeightRequest="110"
+                        SelectionMode="None">
+                        <CollectionView.ItemsLayout>
+                            <LinearItemsLayout Orientation="Vertical"
+                                               ItemSpacing="4"/>
+                        </CollectionView.ItemsLayout>
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="contracts:ChatMessageDto">
+                                <HorizontalStackLayout Spacing="6">
+                                    <Label
+                                        Text="{Binding SenderName, StringFormat='{0}:'}"
+                                        FontFamily="DMSansBold"
+                                        FontSize="13"
+                                        TextColor="{StaticResource InkColor}"/>
+                                    <Label
+                                        Text="{Binding Content}"
+                                        FontFamily="DMSansMedium"
+                                        FontSize="13"
+                                        TextColor="{StaticResource InkMutedColor}"/>
+                                </HorizontalStackLayout>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+
+                    <Grid ColumnDefinitions="*,Auto"
+                          ColumnSpacing="8">
+                        <Border
+                            Grid.Column="0"
+                            BackgroundColor="{StaticResource PageBackgroundColor}"
+                            Stroke="{StaticResource InkColor}"
+                            StrokeThickness="2"
+                            StrokeShape="RoundRectangle 12"
+                            HeightRequest="42"
+                            Padding="10,0">
+                            <Entry
+                                Text="{Binding ChatInputText}"
+                                Placeholder="Mesaj yaz..."
+                                FontFamily="DMSansMedium"
+                                FontSize="14"
+                                TextColor="{StaticResource InkColor}"
+                                ReturnCommand="{Binding SendChatMessageCommand}"/>
+                        </Border>
+                        <Button
+                            Grid.Column="1"
+                            Text="Gönder"
+                            Style="{StaticResource InkButtonStyle}"
+                            HeightRequest="42"
+                            Command="{Binding SendChatMessageCommand}"/>
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
+
+        <!-- Row 4: Bottom Chat Button + "Hamleyi Kilitle" -->
+        <Grid Grid.Row="4"
+              ColumnDefinitions="Auto,*"
+              ColumnSpacing="10">
+            <Border
+                Grid.Column="0"
+                WidthRequest="52"
+                HeightRequest="48"
+                BackgroundColor="{StaticResource CardSurfaceColor}"
+                Stroke="{StaticResource InkColor}"
+                StrokeThickness="2"
+                StrokeShape="RoundRectangle 14">
+                <Border.Shadow>
+                    <Shadow Brush="{StaticResource InkColor}"
+                            Offset="0,3"
+                            Radius="0"
+                            Opacity="1"/>
+                </Border.Shadow>
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding ToggleChatCommand}"/>
+                </Border.GestureRecognizers>
+                <Path
+                    WidthRequest="22"
+                    HeightRequest="20"
+                    Stroke="{StaticResource InkColor}"
+                    StrokeThickness="2"
+                    StrokeLineJoin="Round"
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    Data="M3,3 H19 V14 H8 L3,18 Z"/>
+            </Border>
+
+            <Button
+                Grid.Column="1"
+                Text="Hamleyi Kilitle"
+                Style="{StaticResource CoralButtonStyle}"
+                IsEnabled="{Binding SelectedNode, Converter={StaticResource NullToBoolConverter}}"
+                Command="{Binding LockMoveCommand}"/>
+        </Grid>
+
+    </Grid>
+</ContentPage>
