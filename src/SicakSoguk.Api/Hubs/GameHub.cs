@@ -10,10 +10,12 @@ namespace SicakSoguk.Api.Hubs;
 public sealed class GameHub : Hub<IGameClient>, IGameServer
 {
     private readonly RoomManagerService _roomManager;
+    private readonly RateLimiterService _rateLimiter;
 
-    public GameHub(RoomManagerService roomManager)
+    public GameHub(RoomManagerService roomManager, RateLimiterService rateLimiter)
     {
         _roomManager = roomManager;
+        _rateLimiter = rateLimiter;
     }
 
     public async Task<RoomSnapshotDto> CreateRoomAsync(RoomSettingsDto settings)
@@ -21,8 +23,9 @@ public sealed class GameHub : Hub<IGameClient>, IGameServer
         try
         {
             var (userId, displayName) = GetCurrentUserOrThrow();
-            var snapshot = await _roomManager.CreateRoomAsync(userId, displayName, settings);
+            await _rateLimiter.EnsureAllowedAsync($"rl:create_room:{userId}", maxRequests: 5, windowSeconds: 60);
 
+            var snapshot = await _roomManager.CreateRoomAsync(userId, displayName, settings);
             await Groups.AddToGroupAsync(Context.ConnectionId, snapshot.RoomCode);
             return snapshot;
         }
@@ -38,8 +41,9 @@ public sealed class GameHub : Hub<IGameClient>, IGameServer
         try
         {
             var (userId, displayName) = GetCurrentUserOrThrow();
-            var snapshot = await _roomManager.JoinRoomAsync(roomCode, userId, displayName);
+            await _rateLimiter.EnsureAllowedAsync($"rl:join_room:{userId}", maxRequests: 10, windowSeconds: 60);
 
+            var snapshot = await _roomManager.JoinRoomAsync(roomCode, userId, displayName);
             await Groups.AddToGroupAsync(Context.ConnectionId, snapshot.RoomCode);
             return snapshot;
         }
@@ -55,6 +59,8 @@ public sealed class GameHub : Hub<IGameClient>, IGameServer
         try
         {
             var (userId, _) = GetCurrentUserOrThrow();
+            await _rateLimiter.EnsureAllowedAsync($"rl:start_game:{userId}", maxRequests: 5, windowSeconds: 30);
+
             await _roomManager.StartGameAsync(roomCode, userId);
         }
         catch (Exception ex)
@@ -69,6 +75,8 @@ public sealed class GameHub : Hub<IGameClient>, IGameServer
         try
         {
             var (userId, _) = GetCurrentUserOrThrow();
+            await _rateLimiter.EnsureAllowedAsync($"rl:lock_move:{userId}", maxRequests: 10, windowSeconds: 10);
+
             var room = _roomManager.GetRoomOrThrow(roomCode);
             await room.LockMoveAsync(userId, leafNodeId);
         }
@@ -79,12 +87,14 @@ public sealed class GameHub : Hub<IGameClient>, IGameServer
         }
     }
 
-    // Gün 10'da doldurulacak sözleşme metotları
     public async Task SendChatAsync(string roomCode, string content)
     {
         try
         {
             var (userId, _) = GetCurrentUserOrThrow();
+            // 10 saniyede en fazla 5 blöf mesajı
+            await _rateLimiter.EnsureAllowedAsync($"rl:chat:{userId}", maxRequests: 5, windowSeconds: 10);
+
             var room = _roomManager.GetRoomOrThrow(roomCode);
             await room.SendChatAsync(userId, content);
         }
@@ -100,14 +110,12 @@ public sealed class GameHub : Hub<IGameClient>, IGameServer
         try
         {
             var (userId, _) = GetCurrentUserOrThrow();
-            var room = _roomManager.GetRoomOrThrow(roomCode);
+            await _rateLimiter.EnsureAllowedAsync($"rl:sync:{userId}", maxRequests: 6, windowSeconds: 10);
 
+            var room = _roomManager.GetRoomOrThrow(roomCode);
             var (snapshot, remainingSeconds, mapNodes) = await room.GetSyncDataAsync(userId);
 
-            // İnternet kopup geri geldiğinde SignalR yeni ConnectionId atar;
-            // oyuncuyu oda yayın grubuna tekrar dahil etmezsek sonraki turları kaçırır!
             await Groups.AddToGroupAsync(Context.ConnectionId, room.RoomCode);
-
             await Clients.Caller.SyncGameState(snapshot, remainingSeconds, mapNodes);
         }
         catch (Exception ex)
@@ -117,8 +125,6 @@ public sealed class GameHub : Hub<IGameClient>, IGameServer
         }
     }
 
-
-    // v1.1 Faz 2 joker sözleşmesi
     public async Task UseJokerAsync(string roomCode, JokerType jokerType, string? targetUserId)
     {
         await Clients.Caller.ErrorOccurred("NOT_SUPPORTED", "Joker mekaniği henüz aktif değil.");
@@ -134,9 +140,10 @@ public sealed class GameHub : Hub<IGameClient>, IGameServer
         return (userId, displayName);
     }
 
-    private async Task NotifyAndThrowAsync(string errorCode, Exception ex)
+    private async Task NotifyAndThrowAsync(string defaultErrorCode, Exception ex)
     {
-        await Clients.Caller.ErrorOccurred(errorCode, ex.Message);
+        string code = ex is RateLimitExceededException ? "RATE_LIMITED" : defaultErrorCode;
+        await Clients.Caller.ErrorOccurred(code, ex.Message);
         throw new HubException(ex.Message);
     }
 }

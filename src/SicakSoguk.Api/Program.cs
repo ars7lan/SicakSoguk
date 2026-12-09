@@ -10,6 +10,8 @@ using SicakSoguk.Shared;
 using SicakSoguk.Shared.Contracts;
 using SicakSoguk.Api.Engine;
 using SicakSoguk.Api.Hubs;
+using StackExchange.Redis;
+
 
 
 
@@ -66,6 +68,10 @@ builder.Services
 
 builder.Services.AddAuthorization();
 builder.Services.AddSignalR();
+var redisConnection = builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379,abortConnect=false";
+builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
+    ConnectionMultiplexer.Connect(redisConnection));
+builder.Services.AddSingleton<RateLimiterService>();
 
 
 var app = builder.Build();
@@ -78,6 +84,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", utc = DateTimeO
 // 1. Cihaz Kimliği ile Misafir Girişi / Kayıt
 app.MapPost("/api/auth/guest", async (
     GuestLoginRequest request,
+    RateLimiterService rateLimiter,
     AppDbContext db,
     JwtTokenService jwtService,
     WalletService walletService,
@@ -85,6 +92,9 @@ app.MapPost("/api/auth/guest", async (
 {
     if (string.IsNullOrWhiteSpace(request.DeviceId) || request.DeviceId.Length > 128)
         return Results.BadRequest(new { error = "Geçersiz cihaz kimliği." });
+    bool allowed = await rateLimiter.IsAllowedAsync($"rl:guest_login:{request.DeviceId.Trim()}", maxRequests: 10, windowSeconds: 60);
+    if (!allowed)
+        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
 
     var cleanName = string.IsNullOrWhiteSpace(request.DisplayName)
         ? $"Oyuncu_{Random.Shared.Next(1000, 9999)}"
