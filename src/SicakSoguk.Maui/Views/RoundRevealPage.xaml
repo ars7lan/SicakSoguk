@@ -96,7 +96,7 @@
         <!-- Row 2: Asymmetric Bluff Cards CollectionView -->
         <CollectionView
             Grid.Row="2"
-            ItemsSource="{Binding RoundReveal.Results}"
+            ItemsSource="{Binding RoundReveal.PlayerResults}"
             SelectionMode="None">
             <CollectionView.ItemsLayout>
                 <LinearItemsLayout Orientation="Vertical" ItemSpacing="12" />

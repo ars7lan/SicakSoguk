@@ -210,7 +210,7 @@
                                             CommandParameter="{Binding .}"/>
                                     </Border.GestureRecognizers>
                                     <Label
-                                        Text="{Binding Name}"
+                                        Text="{Binding UnlockKeyId}"
                                         FontFamily="DMSansBold"
                                         FontSize="13"
                                         TextColor="{StaticResource InkColor}"
@@ -309,7 +309,7 @@
                                                      VerticalOptions="Center"
                                                      Spacing="2">
                                     <Label
-                                        Text="{Binding Name}"
+                                        Text="{Binding UnlockKeyId}"
                                         FontFamily="DMSansBold"
                                         FontSize="16"
                                         TextColor="{StaticResource InkColor}"/>

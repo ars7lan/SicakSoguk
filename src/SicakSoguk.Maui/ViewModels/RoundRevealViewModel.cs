@@ -23,7 +23,7 @@ public partial class RoundRevealViewModel : ObservableObject, IQueryAttributable
     [ObservableProperty]
     private RoundRevealDto _roundReveal = new(
         RoundNumber: 3,
-        Results: new List<PlayerRevealDto>
+        PlayerResults: new List<PlayerRevealDto>
         {
             new("user-host", "Fatih", "Marmara", "Galata Kulesi", Temperature.VeryHot, 80, 170),
             new("bot-ece", "Ece", "Ege", null, null, 40, 130),

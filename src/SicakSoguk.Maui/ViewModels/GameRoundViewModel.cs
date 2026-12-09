@@ -190,7 +190,7 @@ public partial class GameRoundViewModel : ObservableObject, IQueryAttributable
         CurrentParentNode = node;
         SelectedNode = null;
         SelectedNodeId = null;
-        SelectionStatusText = $"{node.Name} içinde seçim yap";
+        SelectionStatusText = $"{node.UnlockKeyId} içinde seçim yap";
         LoadChildrenForParent(node.Id);
     }
 
@@ -205,14 +205,14 @@ public partial class GameRoundViewModel : ObservableObject, IQueryAttributable
             BreadcrumbNodes.Add(node);
             SelectedNode = null;
             SelectedNodeId = null;
-            SelectionStatusText = $"{node.Name} içinde hedef seç";
+            SelectionStatusText = $"{node.UnlockKeyId} içinde hedef seç";
             LoadChildrenForParent(node.Id);
             return;
         }
 
         SelectedNode = node;
         SelectedNodeId = node.Id;
-        SelectionStatusText = $"Seçili: {node.Name}";
+        SelectionStatusText = $"Seçili: {node.UnlockKeyId}";
     }
 
     [RelayCommand]
@@ -229,7 +229,7 @@ public partial class GameRoundViewModel : ObservableObject, IQueryAttributable
             .ToList();
 
         RoomSnapshot = RoomSnapshot with { Players = updatedPlayers };
-        SelectionStatusText = $"Hamle kilitlendi: {SelectedNode.Name}";
+        SelectionStatusText = $"Hamle kilitlendi: {SelectedNode.UnlockKeyId}";
 
         await Task.Delay(350);
         await FinishRoundAndNavigateAsync();
@@ -301,7 +301,7 @@ public partial class GameRoundViewModel : ObservableObject, IQueryAttributable
                 UserId: player.UserId,
                 DisplayName: player.DisplayName,
                 TopCategoryId: topCategoryId,
-                SelectedLeafId: pick.Name,
+                SelectedLeafId: pick.UnlockKeyId,
                 Temperature: temp,
                 RoundPoints: roundPts,
                 TotalScore: roundPts + (RoomSnapshot.CurrentRound - 1) * 45));
@@ -309,7 +309,7 @@ public partial class GameRoundViewModel : ObservableObject, IQueryAttributable
 
         var reveal = new RoundRevealDto(
             RoundNumber: RoomSnapshot.CurrentRound,
-            Results: results,
+            PlayerResults: results,
             TargetFound: targetFound);
 
         var nextSnapshot = RoomSnapshot with { State = RoomState.RoundReveal };
@@ -359,7 +359,7 @@ public partial class GameRoundViewModel : ObservableObject, IQueryAttributable
             if (parent is null) break;
             current = parent;
         }
-        return current.Name;
+        return current.UnlockKeyId;
     }
 
     private static List<MapNodeDto> BuildSampleMapNodes() => new()
