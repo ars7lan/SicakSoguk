@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SicakSoguk.Maui.Services;
 using SicakSoguk.Shared;
 using SicakSoguk.Shared.Contracts;
 
@@ -7,6 +8,9 @@ namespace SicakSoguk.Maui.ViewModels;
 
 public partial class HomeViewModel : ObservableObject
 {
+    private readonly ApiService _apiService;
+    private readonly SessionState _session;
+
     [ObservableProperty]
     private string _displayName = "Fatih";
 
@@ -23,16 +27,16 @@ public partial class HomeViewModel : ObservableObject
     private bool _isBluffMode = true;
 
     [ObservableProperty]
-    private string _codeChar1 = "K";
+    private string _codeChar1 = string.Empty;
 
     [ObservableProperty]
-    private string _codeChar2 = "7";
+    private string _codeChar2 = string.Empty;
 
     [ObservableProperty]
-    private string _codeChar3 = "M";
+    private string _codeChar3 = string.Empty;
 
     [ObservableProperty]
-    private string _codeChar4 = "9";
+    private string _codeChar4 = string.Empty;
 
     [ObservableProperty]
     private string? _joinErrorMessage;
@@ -40,13 +44,51 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
+    public HomeViewModel(ApiService apiService, SessionState session)
+    {
+        _apiService = apiService;
+        _session = session;
+    }
+
     public RoomSettingsDto CurrentRoomSettings => new(
-        Difficulty: SelectedDifficulty,
-        RoundDurationSeconds: SelectedRoundDurationSeconds,
+        SelectedDifficulty,
+        SelectedRoundDurationSeconds,
         OpenTemperatureMode: !IsBluffMode);
 
     public string EnteredRoomCode =>
         $"{CodeChar1}{CodeChar2}{CodeChar3}{CodeChar4}".Trim().ToUpperInvariant();
+
+    public async Task InitializeAsync()
+    {
+        if (IsBusy)
+            return;
+
+        try
+        {
+            IsBusy = true;
+            JoinErrorMessage = null;
+
+            var ok = await _apiService.EnsureAuthenticatedAsync();
+            if (!ok)
+            {
+                JoinErrorMessage = $"Sunucuya bağlanılamadı ({_apiService.BaseUrl}).";
+                return;
+            }
+
+            DisplayName = _session.DisplayName;
+            var wallet = await _apiService.RefreshWalletAsync() ?? _session.Wallet;
+            if (wallet is not null)
+                TicketCount = wallet.TicketsRemaining;
+        }
+        catch (Exception ex)
+        {
+            JoinErrorMessage = $"Bağlantı hatası: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
 
     [RelayCommand]
     private void SelectDifficulty(Difficulty difficulty)
@@ -69,43 +111,39 @@ public partial class HomeViewModel : ObservableObject
     [RelayCommand]
     private async Task CreateRoomAsync()
     {
-        if (IsBusy) return;
-        IsBusy = true;
-        JoinErrorMessage = null;
+        if (IsBusy)
+            return;
 
         try
         {
-            var settings = CurrentRoomSettings;
-            var generatedCode = GenerateRoomCode();
-            var hostPlayer = new PlayerLobbyDto(
-                UserId: "user-host",
-                DisplayName: DisplayName,
-                IsHost: true,
-                IsBot: false,
-                IsReady: true);
+            IsBusy = true;
+            JoinErrorMessage = null;
 
-            var snapshot = new RoomSnapshotDto(
-                RoomCode: generatedCode,
-                State: RoomState.WaitingInLobby,
-                Settings: settings,
-                CurrentRound: 0,
-                TotalRounds: settings.Difficulty switch
-                {
-                    Difficulty.Easy => 5,
-                    Difficulty.Medium => 6,
-                    _ => 7
-                },
-                Players: new List<PlayerLobbyDto> { hostPlayer });
-
-            if (Shell.Current is not null)
+            var snapshot = await _apiService.CreateRoomAsync(CurrentRoomSettings);
+            if (snapshot is null)
             {
-                await Shell.Current.GoToAsync("LobbyPage", new Dictionary<string, object>
-                {
-                    ["RoomSnapshot"] = snapshot,
-                    ["CurrentUserId"] = hostPlayer.UserId,
-                    ["TicketCount"] = TicketCount
-                });
+                JoinErrorMessage = "Oda yanıtı alınamadı.";
+                return;
             }
+
+            var wallet = await _apiService.RefreshWalletAsync();
+            if (wallet is not null)
+                TicketCount = wallet.TicketsRemaining;
+
+            var currentUserId = _session.UserIdString;
+            if (string.IsNullOrEmpty(currentUserId))
+                currentUserId = snapshot.Players.FirstOrDefault(p => p.IsHost)?.UserId ?? string.Empty;
+
+            await Shell.Current.GoToAsync("LobbyPage", new Dictionary<string, object>
+            {
+                ["RoomSnapshot"] = snapshot,
+                ["CurrentUserId"] = currentUserId,
+                ["TicketCount"] = TicketCount
+            });
+        }
+        catch (Exception ex)
+        {
+            JoinErrorMessage = ex.Message;
         }
         finally
         {
@@ -116,48 +154,42 @@ public partial class HomeViewModel : ObservableObject
     [RelayCommand]
     private async Task JoinRoomAsync()
     {
-        if (IsBusy) return;
+        if (IsBusy)
+            return;
 
         var code = EnteredRoomCode;
         if (code.Length != 4)
         {
-            JoinErrorMessage = "Lütfen 4 haneli oda kodunu eksiksiz girin.";
+            JoinErrorMessage = "Lütfen 4 haneli oda kodunu eksiksiz gir.";
             return;
         }
 
-        IsBusy = true;
-        JoinErrorMessage = null;
-
         try
         {
-            var joinedPlayer = new PlayerLobbyDto(
-                UserId: "user-guest",
-                DisplayName: DisplayName,
-                IsHost: false,
-                IsBot: false,
-                IsReady: true);
+            IsBusy = true;
+            JoinErrorMessage = null;
 
-            var snapshot = new RoomSnapshotDto(
-                RoomCode: code,
-                State: RoomState.WaitingInLobby,
-                Settings: CurrentRoomSettings,
-                CurrentRound: 0,
-                TotalRounds: 7,
-                Players: new List<PlayerLobbyDto>
-                {
-                    new("user-1", "Ece", true, false, true),
-                    joinedPlayer
-                });
-
-            if (Shell.Current is not null)
+            var snapshot = await _apiService.JoinRoomAsync(code);
+            if (snapshot is null)
             {
-                await Shell.Current.GoToAsync("LobbyPage", new Dictionary<string, object>
-                {
-                    ["RoomSnapshot"] = snapshot,
-                    ["CurrentUserId"] = joinedPlayer.UserId,
-                    ["TicketCount"] = TicketCount
-                });
+                JoinErrorMessage = "Odaya katılınamadı.";
+                return;
             }
+
+            var currentUserId = _session.UserIdString;
+            if (string.IsNullOrEmpty(currentUserId))
+                currentUserId = snapshot.Players.LastOrDefault()?.UserId ?? string.Empty;
+
+            await Shell.Current.GoToAsync("LobbyPage", new Dictionary<string, object>
+            {
+                ["RoomSnapshot"] = snapshot,
+                ["CurrentUserId"] = currentUserId,
+                ["TicketCount"] = TicketCount
+            });
+        }
+        catch (Exception ex)
+        {
+            JoinErrorMessage = ex.Message;
         }
         finally
         {
@@ -168,38 +200,15 @@ public partial class HomeViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenHistoryAsync()
     {
-        if (Shell.Current is not null)
-        {
-            await Shell.Current.DisplayAlertAsync(
-                "Oyun Geçmişi",
-                "Henüz tamamlanmış bir oda geçmişi yok. İlk odanı kurarak başla!",
-                "Tamam");
-        }
+        await Shell.Current.DisplayAlertAsync("Maç Geçmişi", "Son oynanan maçlar Gün 20'de bağlanacak.", "Tamam");
     }
 
     [RelayCommand]
     private async Task OpenTicketsInfoAsync()
     {
-        if (Shell.Current is not null)
-        {
-            await Shell.Current.DisplayAlertAsync(
-                "Biletlerim",
-                $"Şu anda {TicketCount} Bilet hakkın var. Her yeni oyun başlatmada 1 bilet kullanılır.",
-                "Tamam");
-        }
-    }
-
-    private static string GenerateRoomCode()
-    {
-        const string letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-        const string digits = "23456789";
-        var random = Random.Shared;
-        return string.Create(4, random, static (span, rng) =>
-        {
-            span[0] = letters[rng.Next(letters.Length)];
-            span[1] = digits[rng.Next(digits.Length)];
-            span[2] = letters[rng.Next(letters.Length)];
-            span[3] = digits[rng.Next(digits.Length)];
-        });
+        await Shell.Current.DisplayAlertAsync(
+            "Günlük Biletler",
+            $"Kalan biletin: {TicketCount}. Her gün UTC 00:00'da ücretsiz biletlerin yenilenir.",
+            "Tamam");
     }
 }

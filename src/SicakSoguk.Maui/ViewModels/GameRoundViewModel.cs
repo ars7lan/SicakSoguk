@@ -365,32 +365,32 @@ public partial class GameRoundViewModel : ObservableObject, IQueryAttributable
     private static List<MapNodeDto> BuildSampleMapNodes() => new()
     {
         // Depth 0: Bölgeler
-        new("marmara", null, "Marmara", 0, false),
-        new("ege", null, "Ege", 0, false),
-        new("akdeniz", null, "Akdeniz", 0, false),
-        new("ic-anadolu", null, "İç Anadolu", 0, false),
+        new("marmara", null, 0, false, "Marmara"),
+        new("ege", null, 0, false, "Ege"),
+        new("akdeniz", null, 0, false, "Akdeniz"),
+        new("ic-anadolu", null, 0, false, "İç Anadolu"),
 
         // Depth 1: Şehirler
-        new("istanbul", "marmara", "İstanbul", 1, false),
-        new("bursa", "marmara", "Bursa", 1, false),
-        new("izmir", "ege", "İzmir", 1, false),
-        new("mugla", "ege", "Muğla", 1, false),
-        new("antalya", "akdeniz", "Antalya", 1, false),
-        new("ankara", "ic-anadolu", "Ankara", 1, false),
+        new("istanbul", "marmara", 1, false, "İstanbul"),
+        new("bursa", "marmara", 1, false, "Bursa"),
+        new("izmir", "ege", 1, false, "İzmir"),
+        new("mugla", "ege", 1, false, "Muğla"),
+        new("antalya", "akdeniz", 1, false, "Antalya"),
+        new("ankara", "ic-anadolu", 1, false, "Ankara"),
 
         // Depth 2: Leaf Noktalar
-        new("kadikoy", "istanbul", "Kadıköy İskelesi", 2, true),
-        new("galata", "istanbul", "Galata Kulesi", 2, true),
-        new("besiktas", "istanbul", "Beşiktaş Meydanı", 2, true),
-        new("uludag", "bursa", "Uludağ Zirve", 2, true),
-        new("cumalikizik", "bursa", "Cumalıkızık", 2, true),
-        new("alsancak", "izmir", "Alsancak Kordon", 2, true),
-        new("cesme", "izmir", "Çeşme Kalesi", 2, true),
-        new("bodrum", "mugla", "Bodrum Marina", 2, true),
-        new("fethiye", "mugla", "Ölüdeniz", 2, true),
-        new("kaleici", "antalya", "Kaleiçi", 2, true),
-        new("kas", "antalya", "Kaş Limanı", 2, true),
-        new("anitkabir", "ankara", "Anıtkabir", 2, true),
-        new("kizilay", "ankara", "Kızılay Meydanı", 2, true)
+        new("kadikoy", "istanbul", 2, true, "Kadıköy İskelesi"),
+        new("galata", "istanbul", 2, true, "Galata Kulesi"),
+        new("besiktas", "istanbul", 2, true, "Beşiktaş Meydanı"),
+        new("uludag", "bursa", 2, true, "Uludağ Zirve"),
+        new("cumalikizik", "bursa", 2, true, "Cumalıkızık"),
+        new("alsancak", "izmir", 2, true, "Alsancak Kordon"),
+        new("cesme", "izmir", 2, true, "Çeşme Kalesi"),
+        new("bodrum", "mugla", 2, true, "Bodrum Marina"),
+        new("fethiye", "mugla", 2, true, "Ölüdeniz"),
+        new("kaleici", "antalya", 2, true, "Kaleiçi"),
+        new("kas", "antalya", 2, true, "Kaş Limanı"),
+        new("anitkabir", "ankara", 2, true, "Anıtkabir"),
+        new("kizilay", "ankara", 2, true, "Kızılay Meydanı")
     };
 }

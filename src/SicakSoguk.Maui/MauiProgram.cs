@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
+using SicakSoguk.Maui.Services;
 using SicakSoguk.Maui.ViewModels;
 using SicakSoguk.Maui.Views;
 
@@ -19,6 +20,10 @@ public static class MauiProgram
 				fonts.AddFont("DMSans-Medium.ttf", "DMSansMedium");
 				fonts.AddFont("DMSans-Bold.ttf", "DMSansBold");
 			});
+
+		// Core Services
+		builder.Services.AddSingleton<SessionState>();
+		builder.Services.AddSingleton<ApiService>();
 
 		// ViewModels
 		builder.Services.AddTransient<HomeViewModel>();
