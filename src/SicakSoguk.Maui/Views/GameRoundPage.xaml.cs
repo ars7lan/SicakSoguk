@@ -13,9 +13,15 @@ public partial class GameRoundPage : ContentPage
         BindingContext = viewModel;
     }
 
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        await _viewModel.InitializeAsync();
+    }
+
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
-        _viewModel.StopRoundTimer();
+        _viewModel.Cleanup();
     }
 }

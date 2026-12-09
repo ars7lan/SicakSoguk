@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SicakSoguk.Maui.Services;
 using SicakSoguk.Shared;
 using SicakSoguk.Shared.Contracts;
 
@@ -8,27 +9,27 @@ namespace SicakSoguk.Maui.ViewModels;
 
 public partial class GameRoundViewModel : ObservableObject, IQueryAttributable
 {
-    private readonly List<MapNodeDto> _allNodes = BuildSampleMapNodes();
+    private readonly GameHubClient _hubClient;
+    private readonly ApiService _apiService;
+    private readonly SessionState _session;
+
+    private readonly List<MapNodeDto> _allNodes = new();
+    private readonly HashSet<string> _lockedUserIds = new();
     private IDispatcherTimer? _countdownTimer;
-    private MapNodeDto _targetNode = null!;
+    private bool _isSubscribed;
+    private bool _isNavigatingToReveal;
 
     [ObservableProperty]
     private RoomSnapshotDto _roomSnapshot = new(
-        RoomCode: "K7M9",
-        State: RoomState.RoundActive,
-        Settings: new RoomSettingsDto(Difficulty.Hard, 15, OpenTemperatureMode: false),
-        CurrentRound: 3,
-        TotalRounds: 7,
-        Players: new List<PlayerLobbyDto>
-        {
-            new("user-host", "Fatih", true, false, false),
-            new("bot-ece", "Ece", false, true, true),
-            new("bot-mert", "Mert", false, true, true),
-            new("bot-selin", "Selin", false, true, false)
-        });
+        string.Empty,
+        default,
+        new RoomSettingsDto(Difficulty.Hard, 15),
+        1,
+        3,
+        Array.Empty<PlayerLobbyDto>());
 
     [ObservableProperty]
-    private string _currentUserId = "user-host";
+    private string _currentUserId = string.Empty;
 
     [ObservableProperty]
     private int _remainingSeconds = 15;
@@ -58,63 +59,100 @@ public partial class GameRoundViewModel : ObservableObject, IQueryAttributable
     public ObservableCollection<MapNodeDto> VisibleNodes { get; } = new();
     public ObservableCollection<ChatMessageDto> ChatMessages { get; } = new();
 
-    public GameRoundViewModel()
+    public GameRoundViewModel(GameHubClient hubClient, ApiService apiService, SessionState session)
     {
-        var leaves = _allNodes.Where(n => n.IsLeaf).ToList();
-        _targetNode = leaves[Random.Shared.Next(leaves.Count)];
-        LoadChildrenForParent(null);
+        _hubClient = hubClient;
+        _apiService = apiService;
+        _session = session;
+        CurrentUserId = session.UserIdString;
     }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         if (query.TryGetValue("RoomSnapshot", out var snapshotObj) && snapshotObj is RoomSnapshotDto snapshot)
+            RoomSnapshot = snapshot;
+
+        if (query.TryGetValue("CurrentUserId", out var userIdObj) && userIdObj is string userId && !string.IsNullOrWhiteSpace(userId))
+            CurrentUserId = userId;
+        else if (!string.IsNullOrWhiteSpace(_session.UserIdString))
+            CurrentUserId = _session.UserIdString;
+
+        if (query.TryGetValue("RoundNumber", out var roundObj) && roundObj is int roundNumber && roundNumber > 0)
+            RoomSnapshot = RoomSnapshot with { CurrentRound = roundNumber };
+
+        if (query.TryGetValue("DurationSeconds", out var durationObj) && durationObj is int duration && duration > 0)
+            RemainingSeconds = duration;
+        else if (RoomSnapshot.Settings.RoundDurationSeconds > 0)
+            RemainingSeconds = RoomSnapshot.Settings.RoundDurationSeconds;
+
+        if (query.TryGetValue("MapNodes", out var nodesObj) && nodesObj is IEnumerable<MapNodeDto> mapNodes)
         {
-            // Reset readiness at start of round; bots lock after brief delay
-            var resetPlayers = snapshot.Players
-                .Select(p => p with { IsReady = false })
-                .ToList();
-            RoomSnapshot = snapshot with
-            {
-                State = RoomState.RoundActive,
-                Players = resetPlayers
-            };
-            RemainingSeconds = snapshot.Settings.RoundDurationSeconds;
+            _allNodes.Clear();
+            _allNodes.AddRange(mapNodes);
         }
 
-        if (query.TryGetValue("CurrentUserId", out var uidObj) && uidObj is string uid)
-        {
-            CurrentUserId = uid;
-        }
-
-        if (query.TryGetValue("ChatMessages", out var chatObj) && chatObj is IEnumerable<ChatMessageDto> history)
-        {
-            ChatMessages.Clear();
-            foreach (var msg in history)
-                ChatMessages.Add(msg);
-        }
-
+        _lockedUserIds.Clear();
         IsMoveLocked = false;
         SelectedNode = null;
         SelectedNodeId = null;
         SelectionStatusText = "Bir bölge veya nokta seç";
-        BreadcrumbNodes.Clear();
-        LoadChildrenForParent(null);
+        NavigateToRoot();
+    }
 
-        var leaves = _allNodes.Where(n => n.IsLeaf).ToList();
-        _targetNode = leaves[Random.Shared.Next(leaves.Count)];
+    public async Task InitializeAsync()
+    {
+        _isNavigatingToReveal = false;
+        SubscribeToHub();
+
+        if (_allNodes.Count == 0)
+        {
+            var fallbackNodes = await _apiService.GetMapAsync(RoomSnapshot.Settings.Difficulty);
+            _allNodes.Clear();
+            _allNodes.AddRange(fallbackNodes);
+            NavigateToRoot();
+        }
 
         StartRoundTimer();
+
+        if (!string.IsNullOrWhiteSpace(RoomSnapshot.RoomCode))
+        {
+            try
+            {
+                await _hubClient.EnsureConnectedAsync();
+                await _hubClient.RequestSyncAsync(RoomSnapshot.RoomCode);
+            }
+            catch (Exception ex)
+            {
+                SelectionStatusText = $"Senkronizasyon uyarısı: {ex.Message}";
+            }
+        }
+    }
+
+    public void Cleanup()
+    {
+        StopRoundTimer();
+
+        if (!_isSubscribed)
+            return;
+
+        _hubClient.RoomUpdated -= OnRoomUpdated;
+        _hubClient.PlayerLockedMove -= OnPlayerLockedMove;
+        _hubClient.RoundEnded -= OnRoundEnded;
+        _hubClient.GameFinished -= OnGameFinished;
+        _hubClient.ChatMessageReceived -= OnChatMessageReceived;
+        _hubClient.GameStateSynced -= OnGameStateSynced;
+        _hubClient.ErrorOccurred -= OnErrorOccurred;
+        _isSubscribed = false;
     }
 
     public void StartRoundTimer()
     {
         StopRoundTimer();
 
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null)
+        _countdownTimer = Application.Current?.Dispatcher.CreateTimer();
+        if (_countdownTimer is null)
             return;
 
-        _countdownTimer = dispatcher.CreateTimer();
         _countdownTimer.Interval = TimeSpan.FromSeconds(1);
         _countdownTimer.Tick += OnCountdownTick;
         _countdownTimer.Start();
@@ -122,117 +160,219 @@ public partial class GameRoundViewModel : ObservableObject, IQueryAttributable
 
     public void StopRoundTimer()
     {
-        if (_countdownTimer is not null)
-        {
-            _countdownTimer.Tick -= OnCountdownTick;
-            _countdownTimer.Stop();
-            _countdownTimer = null;
-        }
+        if (_countdownTimer is null)
+            return;
+
+        _countdownTimer.Stop();
+        _countdownTimer.Tick -= OnCountdownTick;
+        _countdownTimer = null;
     }
 
-    private async void OnCountdownTick(object? sender, EventArgs e)
+    private void SubscribeToHub()
+    {
+        if (_isSubscribed)
+            return;
+
+        _hubClient.RoomUpdated += OnRoomUpdated;
+        _hubClient.PlayerLockedMove += OnPlayerLockedMove;
+        _hubClient.RoundEnded += OnRoundEnded;
+        _hubClient.GameFinished += OnGameFinished;
+        _hubClient.ChatMessageReceived += OnChatMessageReceived;
+        _hubClient.GameStateSynced += OnGameStateSynced;
+        _hubClient.ErrorOccurred += OnErrorOccurred;
+        _isSubscribed = true;
+    }
+
+    private void OnCountdownTick(object? sender, EventArgs e)
     {
         if (RemainingSeconds > 0)
         {
             RemainingSeconds--;
-
-            // Simulate bots locking in organically during the round
-            if (RemainingSeconds == RoomSnapshot.Settings.RoundDurationSeconds - 3 ||
-                RemainingSeconds == RoomSnapshot.Settings.RoundDurationSeconds - 6)
-            {
-                LockNextUnlockedBot();
-            }
+            return;
         }
 
-        if (RemainingSeconds <= 0)
-        {
-            StopRoundTimer();
-            await FinishRoundAndNavigateAsync();
-        }
+        StopRoundTimer();
+        SelectionStatusText = "Süre doldu! Tur sonuçları hesaplanıyor...";
     }
 
-    private void LockNextUnlockedBot()
+    private void OnRoomUpdated(RoomSnapshotDto snapshot)
     {
-        var updated = RoomSnapshot.Players.ToList();
-        var nextBotIdx = updated.FindIndex(p => p.IsBot && !p.IsReady);
-        if (nextBotIdx >= 0)
+        MainThread.BeginInvokeOnMainThread(() =>
         {
-            updated[nextBotIdx] = updated[nextBotIdx] with { IsReady = true };
-            RoomSnapshot = RoomSnapshot with { Players = updated };
-        }
+            RoomSnapshot = snapshot;
+        });
+    }
+
+    private void OnGameStateSynced(RoomSnapshotDto snapshot, int remainingSeconds, IReadOnlyList<MapNodeDto> mapNodes)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            RoomSnapshot = snapshot;
+            if (remainingSeconds > 0)
+                RemainingSeconds = remainingSeconds;
+
+            if (_allNodes.Count == 0 && mapNodes.Count > 0)
+            {
+                _allNodes.AddRange(mapNodes);
+                NavigateToRoot();
+            }
+        });
+    }
+
+    private void OnPlayerLockedMove(string userId)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _lockedUserIds.Add(userId);
+            if (userId == CurrentUserId)
+                IsMoveLocked = true;
+
+            if (IsMoveLocked)
+            {
+                var label = SelectedNode?.DisplayName ?? "Seçim";
+                SelectionStatusText = $"Kilitlendi: {label} ({_lockedUserIds.Count}/{RoomSnapshot.Players.Count} oyuncu hazır)";
+            }
+        });
+    }
+
+    private void OnRoundEnded(RoundRevealDto reveal)
+    {
+        NavigateToReveal(reveal, isGameFinished: false, secretLeafId: null);
+    }
+
+    private void OnGameFinished(RoundRevealDto finalReveal, string secretLeafId)
+    {
+        NavigateToReveal(finalReveal, isGameFinished: true, secretLeafId: secretLeafId);
+    }
+
+    private void NavigateToReveal(RoundRevealDto reveal, bool isGameFinished, string? secretLeafId)
+    {
+        MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            if (_isNavigatingToReveal)
+                return;
+
+            _isNavigatingToReveal = true;
+            Cleanup();
+
+            var navParams = new Dictionary<string, object>
+            {
+                ["RoomSnapshot"] = RoomSnapshot,
+                ["CurrentUserId"] = CurrentUserId,
+                ["RoundReveal"] = reveal,
+                ["Reveal"] = reveal,
+                ["MapNodes"] = _allNodes.ToList(),
+                ["IsGameFinished"] = isGameFinished
+            };
+
+            if (!string.IsNullOrWhiteSpace(secretLeafId))
+                navParams["SecretLeafId"] = secretLeafId;
+
+            await Shell.Current.GoToAsync("RoundRevealPage", navParams);
+        });
+    }
+
+    private void OnChatMessageReceived(ChatMessageDto message)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (ChatMessages.All(m => m.MessageId != message.MessageId))
+                ChatMessages.Add(message);
+        });
+    }
+
+    private void OnErrorOccurred(string errorCode, string message)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            SelectionStatusText = message;
+        });
     }
 
     [RelayCommand]
     private void NavigateToRoot()
     {
-        if (IsMoveLocked) return;
-        BreadcrumbNodes.Clear();
         CurrentParentNode = null;
-        SelectedNode = null;
-        SelectedNodeId = null;
-        SelectionStatusText = "Bir bölge veya nokta seç";
+        BreadcrumbNodes.Clear();
+        if (!IsMoveLocked)
+        {
+            SelectedNode = null;
+            SelectedNodeId = null;
+            SelectionStatusText = "Bir bölge veya nokta seç";
+        }
         LoadChildrenForParent(null);
     }
 
     [RelayCommand]
     private void NavigateBreadcrumb(MapNodeDto node)
     {
-        if (IsMoveLocked) return;
-
-        var idx = BreadcrumbNodes.IndexOf(node);
-        if (idx < 0) return;
-
-        while (BreadcrumbNodes.Count > idx + 1)
+        var index = BreadcrumbNodes.IndexOf(node);
+        if (index >= 0)
         {
-            BreadcrumbNodes.RemoveAt(BreadcrumbNodes.Count - 1);
+            while (BreadcrumbNodes.Count > index + 1)
+                BreadcrumbNodes.RemoveAt(BreadcrumbNodes.Count - 1);
         }
 
         CurrentParentNode = node;
-        SelectedNode = null;
-        SelectedNodeId = null;
-        SelectionStatusText = $"{node.UnlockKeyId} içinde seçim yap";
+        if (!IsMoveLocked)
+        {
+            SelectedNode = null;
+            SelectedNodeId = null;
+            SelectionStatusText = $"{node.DisplayName} altından bir seçim yap";
+        }
         LoadChildrenForParent(node.Id);
     }
 
     [RelayCommand]
     private void SelectNode(MapNodeDto node)
     {
-        if (IsMoveLocked) return;
+        if (IsMoveLocked)
+        {
+            SelectionStatusText = "Hamlen kilitlendi, diğer oyuncular bekleniyor...";
+            return;
+        }
+
+        if (node.IsLocked)
+        {
+            SelectionStatusText = $"{node.DisplayName} kilitli bir bölge.";
+            return;
+        }
 
         if (!node.IsLeaf)
         {
             CurrentParentNode = node;
-            BreadcrumbNodes.Add(node);
+            if (!BreadcrumbNodes.Contains(node))
+                BreadcrumbNodes.Add(node);
+
             SelectedNode = null;
             SelectedNodeId = null;
-            SelectionStatusText = $"{node.UnlockKeyId} içinde hedef seç";
+            SelectionStatusText = $"{node.DisplayName} altından bir seçim yap";
             LoadChildrenForParent(node.Id);
             return;
         }
 
         SelectedNode = node;
         SelectedNodeId = node.Id;
-        SelectionStatusText = $"Seçili: {node.UnlockKeyId}";
+        SelectionStatusText = $"Seçilen: {node.DisplayName}";
     }
 
     [RelayCommand]
     private async Task LockMoveAsync()
     {
-        if (IsMoveLocked || SelectedNode is null)
+        if (IsMoveLocked || SelectedNode is null || !SelectedNode.IsLeaf)
             return;
 
-        IsMoveLocked = true;
-        StopRoundTimer();
-
-        var updatedPlayers = RoomSnapshot.Players
-            .Select(p => p.UserId == CurrentUserId || p.IsBot ? p with { IsReady = true } : p)
-            .ToList();
-
-        RoomSnapshot = RoomSnapshot with { Players = updatedPlayers };
-        SelectionStatusText = $"Hamle kilitlendi: {SelectedNode.UnlockKeyId}";
-
-        await Task.Delay(350);
-        await FinishRoundAndNavigateAsync();
+        try
+        {
+            await _hubClient.LockMoveAsync(RoomSnapshot.RoomCode, SelectedNode.Id);
+            IsMoveLocked = true;
+            _lockedUserIds.Add(CurrentUserId);
+            SelectionStatusText = $"Kilitlendi: {SelectedNode.DisplayName} — Rakipler bekleniyor...";
+        }
+        catch (Exception ex)
+        {
+            SelectionStatusText = ex.Message;
+        }
     }
 
     [RelayCommand]
@@ -242,155 +382,29 @@ public partial class GameRoundViewModel : ObservableObject, IQueryAttributable
     }
 
     [RelayCommand]
-    private void SendChatMessage()
+    private async Task SendChatMessageAsync()
     {
-        var trimmed = ChatInputText?.Trim();
-        if (string.IsNullOrEmpty(trimmed))
+        var content = ChatInputText?.Trim();
+        if (string.IsNullOrWhiteSpace(content))
             return;
 
-        var me = RoomSnapshot.Players.FirstOrDefault(p => p.UserId == CurrentUserId);
-        ChatMessages.Add(new ChatMessageDto(
-            MessageId: Guid.NewGuid().ToString("N"),
-            SenderId: CurrentUserId,
-            SenderName: me?.DisplayName ?? "Fatih",
-            Content: trimmed,
-            SentAtUtc: DateTimeOffset.UtcNow));
-
-        ChatInputText = string.Empty;
+        try
+        {
+            ChatInputText = string.Empty;
+            await _hubClient.SendChatAsync(RoomSnapshot.RoomCode, content);
+        }
+        catch (Exception ex)
+        {
+            SelectionStatusText = ex.Message;
+        }
     }
 
     private void LoadChildrenForParent(string? parentId)
     {
         VisibleNodes.Clear();
-        foreach (var node in _allNodes.Where(n => n.ParentId == parentId))
+        foreach (var child in _allNodes.Where(n => n.ParentId == parentId))
         {
-            VisibleNodes.Add(node);
+            VisibleNodes.Add(child);
         }
     }
-
-    private async Task FinishRoundAndNavigateAsync()
-    {
-        var leaves = _allNodes.Where(n => n.IsLeaf).ToList();
-        var chosenLeaf = SelectedNode ?? leaves[Random.Shared.Next(leaves.Count)];
-        var results = new List<PlayerRevealDto>();
-        bool targetFound = false;
-
-        foreach (var player in RoomSnapshot.Players)
-        {
-            var pick = player.UserId == CurrentUserId
-                ? chosenLeaf
-                : leaves[Random.Shared.Next(leaves.Count)];
-
-            var temp = EvaluateTemperature(pick, _targetNode);
-            if (temp == Temperature.Exact)
-                targetFound = true;
-
-            int roundPts = temp switch
-            {
-                Temperature.Exact => 100,
-                Temperature.VeryHot => 80,
-                Temperature.Hot => 60,
-                Temperature.Warm => 40,
-                Temperature.Cool => 20,
-                _ => 10
-            };
-
-            var topCategoryId = GetTopCategoryName(pick);
-
-            results.Add(new PlayerRevealDto(
-                UserId: player.UserId,
-                DisplayName: player.DisplayName,
-                TopCategoryId: topCategoryId,
-                SelectedLeafId: pick.UnlockKeyId,
-                Temperature: temp,
-                RoundPoints: roundPts,
-                TotalScore: roundPts + (RoomSnapshot.CurrentRound - 1) * 45));
-        }
-
-        var reveal = new RoundRevealDto(
-            RoundNumber: RoomSnapshot.CurrentRound,
-            PlayerResults: results,
-            TargetFound: targetFound);
-
-        var nextSnapshot = RoomSnapshot with { State = RoomState.RoundReveal };
-
-        if (Shell.Current is not null)
-        {
-            await Shell.Current.GoToAsync("RoundRevealPage", new Dictionary<string, object>
-            {
-                ["RoomSnapshot"] = nextSnapshot,
-                ["RoundReveal"] = reveal,
-                ["CurrentUserId"] = CurrentUserId
-            });
-        }
-    }
-
-    private Temperature EvaluateTemperature(MapNodeDto guess, MapNodeDto target)
-    {
-        if (guess.Id == target.Id) return Temperature.Exact;
-        if (guess.ParentId == target.ParentId) return Temperature.VeryHot;
-
-        var guessTop = GetTopCategoryId(guess);
-        var targetTop = GetTopCategoryId(target);
-        if (guessTop == targetTop) return Temperature.Hot;
-
-        var temps = new[] { Temperature.Warm, Temperature.Cool, Temperature.Ice };
-        return temps[Math.Abs(guess.Id.GetHashCode() - target.Id.GetHashCode()) % temps.Length];
-    }
-
-    private string GetTopCategoryId(MapNodeDto node)
-    {
-        var current = node;
-        while (current.ParentId is not null)
-        {
-            var parent = _allNodes.FirstOrDefault(n => n.Id == current.ParentId);
-            if (parent is null) break;
-            current = parent;
-        }
-        return current.Id;
-    }
-
-    private string GetTopCategoryName(MapNodeDto node)
-    {
-        var current = node;
-        while (current.ParentId is not null)
-        {
-            var parent = _allNodes.FirstOrDefault(n => n.Id == current.ParentId);
-            if (parent is null) break;
-            current = parent;
-        }
-        return current.UnlockKeyId;
-    }
-
-    private static List<MapNodeDto> BuildSampleMapNodes() => new()
-    {
-        // Depth 0: Bölgeler
-        new("marmara", null, 0, false, "Marmara"),
-        new("ege", null, 0, false, "Ege"),
-        new("akdeniz", null, 0, false, "Akdeniz"),
-        new("ic-anadolu", null, 0, false, "İç Anadolu"),
-
-        // Depth 1: Şehirler
-        new("istanbul", "marmara", 1, false, "İstanbul"),
-        new("bursa", "marmara", 1, false, "Bursa"),
-        new("izmir", "ege", 1, false, "İzmir"),
-        new("mugla", "ege", 1, false, "Muğla"),
-        new("antalya", "akdeniz", 1, false, "Antalya"),
-        new("ankara", "ic-anadolu", 1, false, "Ankara"),
-
-        // Depth 2: Leaf Noktalar
-        new("kadikoy", "istanbul", 2, true, "Kadıköy İskelesi"),
-        new("galata", "istanbul", 2, true, "Galata Kulesi"),
-        new("besiktas", "istanbul", 2, true, "Beşiktaş Meydanı"),
-        new("uludag", "bursa", 2, true, "Uludağ Zirve"),
-        new("cumalikizik", "bursa", 2, true, "Cumalıkızık"),
-        new("alsancak", "izmir", 2, true, "Alsancak Kordon"),
-        new("cesme", "izmir", 2, true, "Çeşme Kalesi"),
-        new("bodrum", "mugla", 2, true, "Bodrum Marina"),
-        new("fethiye", "mugla", 2, true, "Ölüdeniz"),
-        new("kaleici", "antalya", 2, true, "Kaleiçi"),
-        new("kas", "antalya", 2, true, "Kaş Limanı"),
-        new("anitkabir", "ankara", 2, true, "Anıtkabir"),
-        new("kizilay", "ankara", 2, true, "Kızılay Meydanı")
-    };
 }
