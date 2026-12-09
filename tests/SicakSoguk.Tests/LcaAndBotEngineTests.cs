@@ -61,18 +61,27 @@ public sealed class LcaAndBotEngineTests
         Assert.Equal("hard_b1", eval.TopCategoryId);
     }
 
+
     [Fact]
-    public void LcaEngine_DifferentMainBranches_ShouldReturnIce()
+    public void LcaEngine_DifferentMainBranches_ShouldReturnCoolOnEasy_AndIceOnMedium()
     {
         var easyLeaves = _catalog.GetAllLeafNodes(Difficulty.Easy);
-        var firstBranchLeaf = easyLeaves.First();
-        var otherBranchLeaf = easyLeaves.First(l => l.AncestorPath[1] != firstBranchLeaf.AncestorPath[1]);
+        var easyFirstBranch = easyLeaves.First();
+        var easyOtherBranch = easyLeaves.First(l => l.AncestorPath[1] != easyFirstBranch.AncestorPath[1]);
 
-        var eval = _lcaEngine.Evaluate(Difficulty.Easy, firstBranchLeaf.Id, otherBranchLeaf.Id);
+        var easyEval = _lcaEngine.Evaluate(Difficulty.Easy, easyFirstBranch.Id, easyOtherBranch.Id);
+        Assert.Equal(Temperature.Cool, easyEval.Temperature);
+        Assert.Equal(0, easyEval.CommonDepth);
 
-        Assert.Equal(Temperature.Ice, eval.Temperature);
-        Assert.Equal(0, eval.CommonDepth);
+        var mediumLeaves = _catalog.GetAllLeafNodes(Difficulty.Medium);
+        var medFirstBranch = mediumLeaves.First();
+        var medOtherBranch = mediumLeaves.First(l => l.AncestorPath[1] != medFirstBranch.AncestorPath[1]);
+
+        var medEval = _lcaEngine.Evaluate(Difficulty.Medium, medFirstBranch.Id, medOtherBranch.Id);
+        Assert.Equal(Temperature.Ice, medEval.Temperature);
+        Assert.Equal(0, medEval.CommonDepth);
     }
+
 
     [Fact]
     public void SmartBotEngine_AfterVeryHotHint_ShouldOnlyPickSiblingLeaf()
