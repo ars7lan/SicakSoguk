@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SicakSoguk.Maui.Services;
 using SicakSoguk.Shared;
 using SicakSoguk.Shared.Contracts;
 
@@ -8,27 +9,23 @@ namespace SicakSoguk.Maui.ViewModels;
 
 public partial class LobbyViewModel : ObservableObject, IQueryAttributable
 {
-    private static readonly (string Name, string Id)[] BotPool =
-    [
-        ("Ece", "bot-ece"),
-        ("Mert", "bot-mert"),
-        ("Selin", "bot-selin")
-    ];
+    private readonly GameHubClient _hubClient;
+    private readonly SessionState _session;
+
+    private bool _isSubscribed;
+    private bool _isNavigatingToGame;
 
     [ObservableProperty]
     private RoomSnapshotDto _roomSnapshot = new(
-        RoomCode: "K7M9",
-        State: RoomState.WaitingInLobby,
-        Settings: new RoomSettingsDto(Difficulty.Hard, 15, OpenTemperatureMode: false),
-        CurrentRound: 0,
-        TotalRounds: 7,
-        Players: new List<PlayerLobbyDto>
-        {
-            new("user-host", "Fatih", IsHost: true, IsBot: false, IsReady: true)
-        });
+        "K7M9",
+        default,
+        new RoomSettingsDto(Difficulty.Hard, 15),
+        0,
+        3,
+        Array.Empty<PlayerLobbyDto>());
 
     [ObservableProperty]
-    private string _currentUserId = "user-host";
+    private string _currentUserId = string.Empty;
 
     [ObservableProperty]
     private int _ticketCount = 3;
@@ -40,49 +37,164 @@ public partial class LobbyViewModel : ObservableObject, IQueryAttributable
     private bool _isCodeCopied;
 
     [ObservableProperty]
-    private bool _canAddBot = true;
+    private bool _canAddBot;
 
     [ObservableProperty]
-    private bool _canStartGame = true;
+    private bool _canStartGame;
 
-    public ObservableCollection<ChatMessageDto> ChatMessages { get; } = new()
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private string? _statusMessage;
+
+    public ObservableCollection<ChatMessageDto> ChatMessages { get; } = new();
+
+    public LobbyViewModel(GameHubClient hubClient, SessionState session)
     {
-        new ChatMessageDto(
-            MessageId: "msg-1",
-            SenderId: "system",
-            SenderName: "Oda",
-            Content: "Oda hazır! Arkadaşlarını davet et veya bot ekle.",
-            SentAtUtc: DateTimeOffset.UtcNow)
-    };
+        _hubClient = hubClient;
+        _session = session;
+        CurrentUserId = session.UserIdString;
+        if (session.Wallet is not null)
+            TicketCount = session.Wallet.TicketsRemaining;
+    }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         if (query.TryGetValue("RoomSnapshot", out var snapshotObj) && snapshotObj is RoomSnapshotDto snapshot)
+            RoomSnapshot = snapshot;
+
+        if (query.TryGetValue("CurrentUserId", out var userIdObj) && userIdObj is string userId && !string.IsNullOrWhiteSpace(userId))
+            CurrentUserId = userId;
+        else if (!string.IsNullOrWhiteSpace(_session.UserIdString))
+            CurrentUserId = _session.UserIdString;
+
+        if (query.TryGetValue("TicketCount", out var ticketsObj) && ticketsObj is int tickets)
+            TicketCount = tickets;
+
+        RefreshDerivedFlags();
+    }
+
+    public async Task InitializeAsync()
+    {
+        _isNavigatingToGame = false;
+        SubscribeToHub();
+
+        if (string.IsNullOrWhiteSpace(RoomSnapshot.RoomCode))
+            return;
+
+        try
+        {
+            IsBusy = true;
+            StatusMessage = null;
+            await _hubClient.EnsureConnectedAsync();
+            await _hubClient.RequestSyncAsync(RoomSnapshot.RoomCode);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Lobi bağlantısı kurulamadı: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public void Cleanup()
+    {
+        if (!_isSubscribed)
+            return;
+
+        _hubClient.RoomUpdated -= OnRoomUpdated;
+        _hubClient.ChatMessageReceived -= OnChatMessageReceived;
+        _hubClient.RoundStarted -= OnRoundStarted;
+        _hubClient.GameStateSynced -= OnGameStateSynced;
+        _hubClient.ErrorOccurred -= OnErrorOccurred;
+        _isSubscribed = false;
+    }
+
+    private void SubscribeToHub()
+    {
+        if (_isSubscribed)
+            return;
+
+        _hubClient.RoomUpdated += OnRoomUpdated;
+        _hubClient.ChatMessageReceived += OnChatMessageReceived;
+        _hubClient.RoundStarted += OnRoundStarted;
+        _hubClient.GameStateSynced += OnGameStateSynced;
+        _hubClient.ErrorOccurred += OnErrorOccurred;
+        _isSubscribed = true;
+    }
+
+    private void OnRoomUpdated(RoomSnapshotDto snapshot)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
         {
             RoomSnapshot = snapshot;
             RefreshDerivedFlags();
-        }
+        });
+    }
 
-        if (query.TryGetValue("CurrentUserId", out var uidObj) && uidObj is string uid)
+    private void OnGameStateSynced(RoomSnapshotDto snapshot, int remainingSeconds, IReadOnlyList<MapNodeDto> mapNodes)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
         {
-            CurrentUserId = uid;
-        }
+            RoomSnapshot = snapshot;
+            RefreshDerivedFlags();
+        });
+    }
 
-        if (query.TryGetValue("TicketCount", out var ticketObj) && ticketObj is int tickets)
+    private void OnChatMessageReceived(ChatMessageDto message)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
         {
-            TicketCount = tickets;
-        }
+            if (ChatMessages.All(m => m.MessageId != message.MessageId))
+                ChatMessages.Add(message);
+        });
+    }
+
+    private void OnRoundStarted(int roundNumber, int durationSeconds, IReadOnlyList<MapNodeDto> mapNodes)
+    {
+        MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            if (_isNavigatingToGame)
+                return;
+
+            _isNavigatingToGame = true;
+            Cleanup();
+
+            await Shell.Current.GoToAsync("GameRoundPage", new Dictionary<string, object>
+            {
+                ["RoomSnapshot"] = RoomSnapshot,
+                ["CurrentUserId"] = CurrentUserId,
+                ["RoundNumber"] = roundNumber,
+                ["DurationSeconds"] = durationSeconds,
+                ["MapNodes"] = mapNodes
+            });
+        });
+    }
+
+    private void OnErrorOccurred(string errorCode, string message)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            StatusMessage = message;
+        });
     }
 
     private void RefreshDerivedFlags()
     {
-        CanAddBot = RoomSnapshot.Players.Count < 4;
-        CanStartGame = RoomSnapshot.Players.Count >= 2 && TicketCount > 0;
+        var isHost = RoomSnapshot.Players.Any(p => p.UserId == CurrentUserId && p.IsHost);
+        CanAddBot = isHost && RoomSnapshot.Players.Count < 8;
+        CanStartGame = isHost && RoomSnapshot.Players.Count >= 2;
     }
 
     [RelayCommand]
     private async Task CopyRoomCodeAsync()
     {
+        if (string.IsNullOrWhiteSpace(RoomSnapshot.RoomCode))
+            return;
+
         await Clipboard.Default.SetTextAsync(RoomSnapshot.RoomCode);
         IsCodeCopied = true;
         await Task.Delay(1800);
@@ -90,112 +202,80 @@ public partial class LobbyViewModel : ObservableObject, IQueryAttributable
     }
 
     [RelayCommand]
-    private void AddBot()
+    private async Task AddBotAsync()
     {
-        if (RoomSnapshot.Players.Count >= 4)
+        if (IsBusy || !CanAddBot)
             return;
 
-        var existingIds = RoomSnapshot.Players.Select(p => p.UserId).ToHashSet();
-        var nextBot = BotPool.FirstOrDefault(b => !existingIds.Contains(b.Id));
-        if (string.IsNullOrEmpty(nextBot.Id))
-            return;
-
-        var updatedPlayers = RoomSnapshot.Players.ToList();
-        updatedPlayers.Add(new PlayerLobbyDto(
-            UserId: nextBot.Id,
-            DisplayName: nextBot.Name,
-            IsHost: false,
-            IsBot: true,
-            IsReady: true));
-
-        RoomSnapshot = RoomSnapshot with { Players = updatedPlayers };
-        RefreshDerivedFlags();
+        try
+        {
+            IsBusy = true;
+            StatusMessage = null;
+            var updated = await _hubClient.AddBotAsync(RoomSnapshot.RoomCode);
+            RoomSnapshot = updated;
+            RefreshDerivedFlags();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     [RelayCommand]
     private void RemovePlayer(PlayerLobbyDto player)
     {
-        if (player.IsHost)
-            return;
-
-        var updatedPlayers = RoomSnapshot.Players
-            .Where(p => p.UserId != player.UserId)
-            .ToList();
-
-        RoomSnapshot = RoomSnapshot with { Players = updatedPlayers };
-        RefreshDerivedFlags();
+        StatusMessage = $"{player.DisplayName} çıkarılamadı: sunucu desteği yakında eklenecek.";
     }
 
     [RelayCommand]
-    private void SendChatMessage()
+    private async Task SendChatMessageAsync()
     {
-        var trimmed = ChatInputText?.Trim();
-        if (string.IsNullOrEmpty(trimmed))
+        var content = ChatInputText?.Trim();
+        if (string.IsNullOrWhiteSpace(content))
             return;
 
-        var currentPlayer = RoomSnapshot.Players.FirstOrDefault(p => p.UserId == CurrentUserId);
-        var senderName = currentPlayer?.DisplayName ?? "Fatih";
-
-        ChatMessages.Add(new ChatMessageDto(
-            MessageId: Guid.NewGuid().ToString("N"),
-            SenderId: CurrentUserId,
-            SenderName: senderName,
-            Content: trimmed,
-            SentAtUtc: DateTimeOffset.UtcNow));
-
-        ChatInputText = string.Empty;
+        try
+        {
+            ChatInputText = string.Empty;
+            await _hubClient.SendChatAsync(RoomSnapshot.RoomCode, content);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+        }
     }
 
     [RelayCommand]
     private async Task StartGameAsync()
     {
-        if (RoomSnapshot.Players.Count < 2)
-        {
-            if (Shell.Current is not null)
-            {
-                await Shell.Current.DisplayAlertAsync(
-                    "Oyuncu Gerekli",
-                    "Oyunu başlatmak için en az 2 oyuncu veya bot olmalıdır.",
-                    "Tamam");
-            }
+        if (IsBusy || !CanStartGame)
             return;
+
+        try
+        {
+            IsBusy = true;
+            StatusMessage = null;
+            await _hubClient.StartGameAsync(RoomSnapshot.RoomCode);
         }
-
-        if (TicketCount <= 0)
+        catch (Exception ex)
         {
-            if (Shell.Current is not null)
-            {
-                await Shell.Current.DisplayAlertAsync(
-                    "Bilet Yetersiz",
-                    "Yeni oyun başlatmak için en az 1 bilet gereklidir.",
-                    "Tamam");
-            }
-            return;
+            StatusMessage = ex.Message;
         }
-
-        var activeSnapshot = RoomSnapshot with
+        finally
         {
-            State = RoomState.RoundActive,
-            CurrentRound = 1
-        };
-
-        if (Shell.Current is not null)
-        {
-            await Shell.Current.GoToAsync("GameRoundPage", new Dictionary<string, object>
-            {
-                ["RoomSnapshot"] = activeSnapshot,
-                ["CurrentUserId"] = CurrentUserId,
-                ["ChatMessages"] = ChatMessages.ToList()
-            });
+            IsBusy = false;
         }
     }
 
     [RelayCommand]
     private async Task LeaveLobbyAsync()
     {
-        if (Shell.Current is not null)
-        {
-            await Shell.Current.GoToAsync("..");
-        }
+        Cleanup();
+        await _hubClient.DisconnectAsync();
+        await Shell.Current.GoToAsync("..");
     }
 }
