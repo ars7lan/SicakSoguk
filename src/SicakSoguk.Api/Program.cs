@@ -9,6 +9,8 @@ using SicakSoguk.Api.Services;
 using SicakSoguk.Shared;
 using SicakSoguk.Shared.Contracts;
 using SicakSoguk.Api.Engine;
+using SicakSoguk.Api.Hubs;
+
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -63,6 +65,8 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddSignalR();
+
 
 var app = builder.Build();
 
@@ -267,6 +271,7 @@ app.MapGet("/api/matches/recent", async (
     return Results.Ok(matches);
 }).RequireAuthorization();
 
+app.MapHub<GameHub>("/hubs/game");
 
 app.Run();
 

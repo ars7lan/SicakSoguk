@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using SicakSoguk.Api.Data;
 using SicakSoguk.Api.Data.Entities;
 using SicakSoguk.Api.Engine;
+using SicakSoguk.Api.Hubs;
 using SicakSoguk.Shared;
 using SicakSoguk.Shared.Contracts;
 
@@ -15,15 +17,18 @@ public sealed class RoomManagerService
     private readonly MapCatalogService _catalog;
     private readonly LcaEngine _lcaEngine;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IHubContext<GameHub, IGameClient> _hubContext;
 
     public RoomManagerService(
         MapCatalogService catalog,
         LcaEngine lcaEngine,
-        IServiceScopeFactory scopeFactory)
+        IServiceScopeFactory scopeFactory,
+        IHubContext<GameHub, IGameClient> hubContext)
     {
         _catalog = catalog;
         _lcaEngine = lcaEngine;
         _scopeFactory = scopeFactory;
+        _hubContext = hubContext;
     }
 
     public async Task<RoomSnapshotDto> CreateRoomAsync(string hostUserId, string hostDisplayName, RoomSettingsDto settings)
@@ -40,8 +45,7 @@ public sealed class RoomManagerService
             room = new GameRoomInstance(code, settings, _catalog, _lcaEngine);
         } while (!_rooms.TryAdd(code, room));
 
-        // Maç bittiğinde PostgreSQL'e kaydet ve odayı bellekten temizle
-        room.OnMatchCompleted = HandleMatchCompletedAsync;
+        WireRoomEvents(room);
 
         return await room.AddPlayerAsync(hostUserId, hostDisplayName);
     }
@@ -55,11 +59,8 @@ public sealed class RoomManagerService
     public async Task<RoomSnapshotDto> StartGameAsync(string roomCode, string requesterUserId)
     {
         var room = GetRoomOrThrow(roomCode);
-
-        // 1. Önce oda kurallarına göre başlayabilir mi kontrol et (bilet yakmadan önce!)
         var humanPlayerIds = await room.ValidateAndGetHumanPlayerIdsAsync(requesterUserId);
 
-        // 2. Tüm gerçek oyunculardan 1'er bilet düş (birinin bileti yetmezse öncekileri iade et)
         using var scope = _scopeFactory.CreateScope();
         var walletService = scope.ServiceProvider.GetRequiredService<WalletService>();
 
@@ -82,7 +83,6 @@ public sealed class RoomManagerService
             consumedUserIds.Add(userGuid);
         }
 
-        // 3. Biletler tahsil edildi, maçı başlat
         try
         {
             return await room.StartGameAsync(requesterUserId);
@@ -113,6 +113,41 @@ public sealed class RoomManagerService
         }
     }
 
+    private void WireRoomEvents(GameRoomInstance room)
+    {
+        room.OnRoomUpdated = async (code, snapshot) =>
+        {
+            await _hubContext.Clients.Group(code).RoomUpdated(snapshot);
+        };
+
+        room.OnRoundStarted = async (code, roundNumber, durationSeconds, mapNodes) =>
+        {
+            await _hubContext.Clients.Group(code).RoundStarted(roundNumber, durationSeconds, mapNodes);
+        };
+
+        room.OnPlayerLockedMove = async (code, userId) =>
+        {
+            await _hubContext.Clients.Group(code).PlayerLockedMove(userId);
+        };
+
+        room.OnRoundFinalized = async (_, personalizedReveals, isGameOver, secretLeafId) =>
+        {
+            foreach (var (viewerUserId, revealDto) in personalizedReveals)
+            {
+                if (isGameOver)
+                {
+                    await _hubContext.Clients.User(viewerUserId).GameFinished(revealDto, secretLeafId);
+                }
+                else
+                {
+                    await _hubContext.Clients.User(viewerUserId).RoundEnded(revealDto);
+                }
+            }
+        };
+
+        room.OnMatchCompleted = HandleMatchCompletedAsync;
+    }
+
     private async Task HandleMatchCompletedAsync(MatchCompletedEvent completed)
     {
         using var scope = _scopeFactory.CreateScope();
@@ -130,8 +165,6 @@ public sealed class RoomManagerService
         });
 
         await db.SaveChangesAsync();
-
-        // Biten odayı RAM'den temizle
         await RemoveRoomAsync(completed.RoomCode);
     }
 
