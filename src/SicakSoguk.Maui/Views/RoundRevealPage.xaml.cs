@@ -13,9 +13,15 @@ public partial class RoundRevealPage : ContentPage
         BindingContext = viewModel;
     }
 
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        await _viewModel.InitializeAsync();
+    }
+
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
-        _viewModel.StopRevealTimer();
+        _viewModel.Cleanup();
     }
 }
