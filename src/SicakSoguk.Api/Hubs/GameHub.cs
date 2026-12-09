@@ -82,13 +82,41 @@ public sealed class GameHub : Hub<IGameClient>, IGameServer
     // Gün 10'da doldurulacak sözleşme metotları
     public async Task SendChatAsync(string roomCode, string content)
     {
-        await Clients.Caller.ErrorOccurred("NOT_READY", "Sohbet özelliği Gün 10'da aktif edilecek.");
+        try
+        {
+            var (userId, _) = GetCurrentUserOrThrow();
+            var room = _roomManager.GetRoomOrThrow(roomCode);
+            await room.SendChatAsync(userId, content);
+        }
+        catch (Exception ex)
+        {
+            await NotifyAndThrowAsync("SEND_CHAT_FAILED", ex);
+            throw;
+        }
     }
 
     public async Task RequestSyncAsync(string roomCode)
     {
-        await Clients.Caller.ErrorOccurred("NOT_READY", "Yeniden bağlanma senkronizasyonu Gün 10'da aktif edilecek.");
+        try
+        {
+            var (userId, _) = GetCurrentUserOrThrow();
+            var room = _roomManager.GetRoomOrThrow(roomCode);
+
+            var (snapshot, remainingSeconds, mapNodes) = await room.GetSyncDataAsync(userId);
+
+            // İnternet kopup geri geldiğinde SignalR yeni ConnectionId atar;
+            // oyuncuyu oda yayın grubuna tekrar dahil etmezsek sonraki turları kaçırır!
+            await Groups.AddToGroupAsync(Context.ConnectionId, room.RoomCode);
+
+            await Clients.Caller.SyncGameState(snapshot, remainingSeconds, mapNodes);
+        }
+        catch (Exception ex)
+        {
+            await NotifyAndThrowAsync("SYNC_STATE_FAILED", ex);
+            throw;
+        }
     }
+
 
     // v1.1 Faz 2 joker sözleşmesi
     public async Task UseJokerAsync(string roomCode, JokerType jokerType, string? targetUserId)

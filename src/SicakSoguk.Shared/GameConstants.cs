@@ -22,6 +22,8 @@ public static class GameConstants
     public const int AfkRoundLimit = 2;
     public const int MaxJokersPerMatch = 2;
     public const int RevealDurationSeconds = 5;
+    public const int MaxChatMessageLength = 160;
+
 
 }
 

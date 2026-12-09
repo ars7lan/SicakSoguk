@@ -144,6 +144,10 @@ public sealed class RoomManagerService
                 }
             }
         };
+        room.OnChatMessageSent = async (code, message) =>
+        {
+            await _hubContext.Clients.Group(code).ReceiveChatMessage(message);
+        };
 
         room.OnMatchCompleted = HandleMatchCompletedAsync;
     }

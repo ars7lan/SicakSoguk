@@ -42,6 +42,8 @@ public sealed class GameRoomInstance : IAsyncDisposable
     public Func<string, string, Task>? OnPlayerLockedMove { get; set; }
     public Func<string, IReadOnlyDictionary<string, RoundRevealDto>, bool, string, Task>? OnRoundFinalized { get; set; }
     public Func<MatchCompletedEvent, Task>? OnMatchCompleted { get; set; }
+    public Func<string, ChatMessageDto, Task>? OnChatMessageSent { get; set; }
+
 
     public string RoomCode { get; }
     public RoomSettingsDto Settings { get; }
@@ -204,6 +206,68 @@ public sealed class GameRoomInstance : IAsyncDisposable
                 : 0;
 
             return (BuildSnapshotInternal(), remaining);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+    public async Task SendChatAsync(string userId, string content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+            throw new ArgumentException("Boş mesaj gönderilemez.");
+
+        // Satır kaydırma ve kontrol karakterlerini temizle, uzunluğu sınırla
+        string sanitized = new string(content.Trim().Where(c => !char.IsControl(c)).ToArray());
+        if (sanitized.Length == 0)
+            throw new ArgumentException("Geçersiz mesaj içeriği.");
+
+        if (sanitized.Length > GameConstants.MaxChatMessageLength)
+            sanitized = sanitized[..GameConstants.MaxChatMessageLength];
+
+        await _lock.WaitAsync();
+        try
+        {
+            if (State == RoomState.GameOver)
+                throw new InvalidOperationException("Bitmiş bir maçın odasına mesaj gönderilemez.");
+
+            if (!_players.TryGetValue(userId, out var sender))
+                throw new UnauthorizedAccessException("Bu odaya mesaj gönderme yetkiniz yok.");
+
+            var message = new ChatMessageDto(
+                MessageId: Guid.NewGuid().ToString("N"),
+                SenderId: sender.UserId,
+                SenderName: sender.DisplayName,
+                Content: sanitized,
+                SentAtUtc: DateTimeOffset.UtcNow);
+
+            if (OnChatMessageSent is not null)
+                await OnChatMessageSent(RoomCode, message);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    public async Task<(RoomSnapshotDto Snapshot, int RemainingSeconds, IReadOnlyList<MapNodeDto> MapNodes)> GetSyncDataAsync(string userId)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            if (!_players.ContainsKey(userId))
+                throw new UnauthorizedAccessException("Bu odanın oyuncusu değilsiniz.");
+
+            int remaining = State == RoomState.RoundActive
+                ? Math.Max(0, (int)Math.Ceiling((_roundEndsAtUtc - DateTimeOffset.UtcNow).TotalSeconds))
+                : 0;
+
+            // Lobi aşamasında harita henüz gizlidir; oyun başladıysa harita ağacını da gönder
+            IReadOnlyList<MapNodeDto> mapNodes = State == RoomState.WaitingInLobby
+                ? Array.Empty<MapNodeDto>()
+                : _catalog.GetLocalizedMap(Settings.Difficulty, "tr");
+
+            return (BuildSnapshotInternal(), remaining, mapNodes);
         }
         finally
         {
