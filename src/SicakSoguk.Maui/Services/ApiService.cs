@@ -5,10 +5,22 @@ using SicakSoguk.Shared.Contracts;
 
 namespace SicakSoguk.Maui.Services;
 
+public sealed record RecentMatchSummary(
+    string RoomCode,
+    string WinnerLabel,
+    DateTimeOffset? PlayedAtUtc);
+
 public sealed class ApiService
 {
     private const string DeviceIdKey = "sicaksoguk_device_id";
     private const string DisplayNameKey = "sicaksoguk_display_name";
+
+    private sealed record RecentMatchDto(
+        string? RoomCode,
+        string? WinnerDisplayName,
+        string? WinnerName,
+        string? WinnerUserId,
+        DateTimeOffset? PlayedAtUtc);
 
     private readonly HttpClient _httpClient;
     private readonly SessionState _session;
@@ -105,6 +117,23 @@ public sealed class ApiService
 
         var nodes = await _httpClient.GetFromJsonAsync<List<MapNodeDto>>($"/api/maps/{difficulty}", ct);
         return nodes ?? [];
+    }
+
+    public async Task<IReadOnlyList<RecentMatchSummary>> GetRecentMatchesAsync(CancellationToken ct = default)
+    {
+        if (!await EnsureAuthenticatedAsync(ct: ct))
+            return Array.Empty<RecentMatchSummary>();
+
+        var matches = await _httpClient.GetFromJsonAsync<List<RecentMatchDto>>("/api/matches/recent", ct);
+        if (matches is null || matches.Count == 0)
+            return Array.Empty<RecentMatchSummary>();
+
+        return matches
+            .Select(m => new RecentMatchSummary(
+                string.IsNullOrWhiteSpace(m.RoomCode) ? "----" : m.RoomCode,
+                m.WinnerDisplayName ?? m.WinnerName ?? m.WinnerUserId ?? "Tamamlandı",
+                m.PlayedAtUtc))
+            .ToList();
     }
 
     private static async Task<string> GetOrCreateDeviceIdAsync()

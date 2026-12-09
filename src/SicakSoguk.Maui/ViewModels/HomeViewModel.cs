@@ -200,8 +200,37 @@ public partial class HomeViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenHistoryAsync()
     {
-        await Shell.Current.DisplayAlertAsync("Maç Geçmişi", "Son oynanan maçlar Gün 20'de bağlanacak.", "Tamam");
+        if (IsBusy)
+            return;
+
+        try
+        {
+            IsBusy = true;
+            var matches = await _apiService.GetRecentMatchesAsync();
+            if (matches.Count == 0)
+            {
+                await Shell.Current.DisplayAlertAsync("Maç Geçmişi", "Henüz tamamlanmış maç kaydı bulunmuyor.", "Tamam");
+                return;
+            }
+
+            var lines = matches.Take(5).Select(m =>
+            {
+                var dateText = m.PlayedAtUtc?.ToLocalTime().ToString("dd.MM HH:mm") ?? "-";
+                return $"• Oda {m.RoomCode} — {m.WinnerLabel} ({dateText})";
+            });
+
+            await Shell.Current.DisplayAlertAsync("Son Maçlar", string.Join("\n", lines), "Kapat");
+        }
+        catch (Exception ex)
+        {
+            await Shell.Current.DisplayAlertAsync("Maç Geçmişi", $"Geçmiş alınamadı: {ex.Message}", "Tamam");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
+
 
     [RelayCommand]
     private async Task OpenTicketsInfoAsync()

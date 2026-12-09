@@ -11,6 +11,7 @@ public sealed class GameHubClient : IAsyncDisposable
     private readonly SemaphoreSlim _connectLock = new(1, 1);
 
     private HubConnection? _connection;
+    private string? _activeRoomCode;
 
     public GameHubClient(ApiService apiService, SessionState session)
     {
@@ -52,6 +53,7 @@ public sealed class GameHubClient : IAsyncDisposable
                     .WithAutomaticReconnect()
                     .Build();
 
+                _connection.Reconnected += OnReconnectedAsync;
                 RegisterHandlers(_connection);
             }
 
@@ -68,42 +70,49 @@ public sealed class GameHubClient : IAsyncDisposable
 
     public async Task<RoomSnapshotDto> AddBotAsync(string roomCode, CancellationToken ct = default)
     {
+        _activeRoomCode = roomCode;
         await EnsureConnectedAsync(ct);
         return await _connection!.InvokeAsync<RoomSnapshotDto>(nameof(IGameServer.AddBotAsync), roomCode, ct);
     }
 
     public async Task StartGameAsync(string roomCode, CancellationToken ct = default)
     {
+        _activeRoomCode = roomCode;
         await EnsureConnectedAsync(ct);
         await _connection!.InvokeAsync(nameof(IGameServer.StartGameAsync), roomCode, ct);
     }
 
     public async Task LockMoveAsync(string roomCode, string leafNodeId, CancellationToken ct = default)
     {
+        _activeRoomCode = roomCode;
         await EnsureConnectedAsync(ct);
         await _connection!.InvokeAsync(nameof(IGameServer.LockMoveAsync), roomCode, leafNodeId, ct);
     }
 
     public async Task UseJokerAsync(string roomCode, JokerType jokerType, string? targetUserId, CancellationToken ct = default)
     {
+        _activeRoomCode = roomCode;
         await EnsureConnectedAsync(ct);
         await _connection!.InvokeAsync(nameof(IGameServer.UseJokerAsync), roomCode, jokerType, targetUserId, ct);
     }
 
     public async Task SendChatAsync(string roomCode, string content, CancellationToken ct = default)
     {
+        _activeRoomCode = roomCode;
         await EnsureConnectedAsync(ct);
         await _connection!.InvokeAsync(nameof(IGameServer.SendChatAsync), roomCode, content, ct);
     }
 
     public async Task RequestSyncAsync(string roomCode, CancellationToken ct = default)
     {
+        _activeRoomCode = roomCode;
         await EnsureConnectedAsync(ct);
         await _connection!.InvokeAsync(nameof(IGameServer.RequestSyncAsync), roomCode, ct);
     }
 
     public async Task DisconnectAsync()
     {
+        _activeRoomCode = null;
         if (_connection is null)
             return;
 
@@ -112,6 +121,7 @@ public sealed class GameHubClient : IAsyncDisposable
         {
             if (_connection is not null)
             {
+                _connection.Reconnected -= OnReconnectedAsync;
                 await _connection.StopAsync();
                 await _connection.DisposeAsync();
                 _connection = null;
@@ -120,6 +130,22 @@ public sealed class GameHubClient : IAsyncDisposable
         finally
         {
             _connectLock.Release();
+        }
+    }
+
+    private async Task OnReconnectedAsync(string? connectionId)
+    {
+        var code = _activeRoomCode;
+        if (string.IsNullOrWhiteSpace(code))
+            return;
+
+        try
+        {
+            await RequestSyncAsync(code);
+        }
+        catch
+        {
+            // Bir sonraki senkronizasyon denemesinde toparlanır
         }
     }
 
