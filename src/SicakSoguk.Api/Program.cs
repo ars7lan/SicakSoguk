@@ -7,6 +7,7 @@ using SicakSoguk.Api.Data;
 using SicakSoguk.Api.Data.Entities;
 using SicakSoguk.Api.Engine;
 using SicakSoguk.Api.Hubs;
+using SicakSoguk.Api.Middleware;
 using SicakSoguk.Api.Services;
 using SicakSoguk.Shared;
 using SicakSoguk.Shared.Contracts;
@@ -63,6 +64,8 @@ builder.Services
 
 builder.Services.AddAuthorization();
 builder.Services.AddSignalR();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
 
 var redisConnection = builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379,abortConnect=false";
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
@@ -71,10 +74,17 @@ builder.Services.AddSingleton<RateLimiterService>();
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy", utc = DateTimeOffset.UtcNow }));
+app.MapGet("/health", () => Results.Ok(new
+{
+    status = "healthy",
+    service = "SicakSoguk.Api",
+    version = "1.0.0-backend",
+    utc = DateTimeOffset.UtcNow
+}));
 
 // 1. Cihaz Kimliği ile Misafir Girişi / Kayıt
 app.MapPost("/api/auth/guest", async (
@@ -86,11 +96,9 @@ app.MapPost("/api/auth/guest", async (
     CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(request.DeviceId) || request.DeviceId.Length > 128)
-        return Results.BadRequest(new { error = "Geçersiz cihaz kimliği." });
+        return Results.BadRequest(new { errorCode = "INVALID_DEVICE_ID", message = "Geçersiz cihaz kimliği." });
 
-    bool allowed = await rateLimiter.IsAllowedAsync($"rl:guest_login:{request.DeviceId.Trim()}", maxRequests: 10, windowSeconds: 60);
-    if (!allowed)
-        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+    await rateLimiter.EnsureAllowedAsync($"rl:guest_login:{request.DeviceId.Trim()}", maxRequests: 10, windowSeconds: 60);
 
     var cleanName = string.IsNullOrWhiteSpace(request.DisplayName)
         ? $"Oyuncu_{Random.Shared.Next(1000, 9999)}"
@@ -153,7 +161,7 @@ app.MapPost("/api/wallet/consume-test", async (
 
     bool consumed = await walletService.TryConsumeTicketAsync(userId, ct);
     if (!consumed)
-        return Results.BadRequest(new { error = "Yetersiz bilet hakkı." });
+        return Results.BadRequest(new { errorCode = "INSUFFICIENT_TICKETS", message = "Yetersiz bilet hakkı." });
 
     var wallet = await walletService.GetOrRefreshWalletAsync(userId, ct);
     return Results.Ok(wallet);
