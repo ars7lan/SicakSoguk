@@ -83,3 +83,15 @@ Content-Type: application/json
 {
   "leafNodeId": "easy_kid_dsk_top_pen"
 }
+
+### 12. 5 Saniye Sonra Otomatik Geçen 2. Turu Kontrol Et (Round 2 Olmalı!)
+GET {{baseUrl}}/api/rooms/{{roomCode}}
+Authorization: Bearer {{token}}
+
+### 13. Maç Başladığı İçin Fatih'in Biletinin Düştüğünü Doğrula
+GET {{baseUrl}}/api/wallet/me
+Authorization: Bearer {{token}}
+
+### 14. PostgreSQL'e Kaydedilen Maç Geçmişini Gör
+GET {{baseUrl}}/api/matches/recent
+Authorization: Bearer {{token}}

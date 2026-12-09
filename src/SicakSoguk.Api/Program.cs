@@ -212,7 +212,7 @@ app.MapPost("/api/rooms/{roomCode}/join", async (
     return Results.Ok(snapshot);
 }).RequireAuthorization();
 
-// 8. Oyunu Başlat
+// 8. Oyunu Başlat (Bilet Kontrolü + Tahsilatı ile)
 app.MapPost("/api/rooms/{roomCode}/start", async (
     string roomCode,
     ClaimsPrincipal principal,
@@ -221,10 +221,10 @@ app.MapPost("/api/rooms/{roomCode}/start", async (
     var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
     if (string.IsNullOrEmpty(userId)) return Results.Unauthorized();
 
-    var room = roomManager.GetRoomOrThrow(roomCode);
-    var snapshot = await room.StartGameAsync(userId);
+    var snapshot = await roomManager.StartGameAsync(roomCode, userId);
     return Results.Ok(snapshot);
 }).RequireAuthorization();
+
 
 // 9. Hamleyi Kilitle
 app.MapPost("/api/rooms/{roomCode}/lock", async (
@@ -254,6 +254,18 @@ app.MapGet("/api/rooms/{roomCode}", async (
     return Results.Ok(new { snapshot, remainingSeconds });
 }).RequireAuthorization();
 
+// 11. Kaydedilen Maç Geçmişini Listele
+app.MapGet("/api/matches/recent", async (
+    AppDbContext db,
+    CancellationToken ct) =>
+{
+    var matches = await db.MatchHistories
+        .OrderByDescending(m => m.PlayedAtUtc)
+        .Take(10)
+        .ToListAsync(ct);
+
+    return Results.Ok(matches);
+}).RequireAuthorization();
 
 
 app.Run();

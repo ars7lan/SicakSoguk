@@ -4,6 +4,14 @@ using SicakSoguk.Shared.Contracts;
 
 namespace SicakSoguk.Api.Engine;
 
+public sealed record MatchCompletedEvent(
+    string RoomCode,
+    Difficulty Difficulty,
+    RoomMode Mode,
+    string SecretLeafId,
+    Guid? WinnerUserId,
+    int DurationSeconds);
+
 public sealed class RoomPlayerSession
 {
     public required string UserId { get; init; }
@@ -24,14 +32,16 @@ public sealed class GameRoomInstance : IAsyncDisposable
     private readonly LcaEngine _lcaEngine;
 
     private string _secretLeafId = string.Empty;
+    private DateTimeOffset _matchStartedAtUtc;
     private DateTimeOffset _roundEndsAtUtc;
-    private CancellationTokenSource? _roundTimerCts;
+    private CancellationTokenSource? _phaseTimerCts;
 
-    // Faz 2'de SignalR Hub'ın abone olacağı gerçek zamanlı olay kancaları
+    // Gerçek zamanlı olay kancaları
     public Func<string, RoomSnapshotDto, Task>? OnRoomUpdated { get; set; }
     public Func<string, int, int, IReadOnlyList<MapNodeDto>, Task>? OnRoundStarted { get; set; }
     public Func<string, string, Task>? OnPlayerLockedMove { get; set; }
     public Func<string, IReadOnlyDictionary<string, RoundRevealDto>, bool, string, Task>? OnRoundFinalized { get; set; }
+    public Func<MatchCompletedEvent, Task>? OnMatchCompleted { get; set; }
 
     public string RoomCode { get; }
     public RoomSettingsDto Settings { get; }
@@ -88,22 +98,32 @@ public sealed class GameRoomInstance : IAsyncDisposable
         }
     }
 
+    public async Task<IReadOnlyList<string>> ValidateAndGetHumanPlayerIdsAsync(string requesterUserId)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            ValidateCanStartInternal(requesterUserId);
+            return _players.Values
+                .Where(p => !p.IsBot)
+                .Select(p => p.UserId)
+                .ToList();
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
     public async Task<RoomSnapshotDto> StartGameAsync(string requesterUserId)
     {
         await _lock.WaitAsync();
         try
         {
-            if (State != RoomState.WaitingInLobby)
-                throw new InvalidOperationException("Oyun zaten başlatılmış.");
+            ValidateCanStartInternal(requesterUserId);
 
-            if (!_players.TryGetValue(requesterUserId, out var requester) || !requester.IsHost)
-                throw new UnauthorizedAccessException("Oyunu yalnızca oda kurucusu başlatabilir.");
-
-            if (_players.Count < GameConstants.MinPlayers)
-                throw new InvalidOperationException($"Başlamak için en az {GameConstants.MinPlayers} oyuncu gerekir.");
-
-            // Gizli hedef sunucu RAM'inde seçilir, maç bitene kadar dışarı sızmaz
             _secretLeafId = _catalog.PickRandomSecretLeaf(Settings.Difficulty);
+            _matchStartedAtUtc = DateTimeOffset.UtcNow;
             CurrentRound = 0;
 
             await StartNextRoundInternalAsync();
@@ -138,11 +158,10 @@ public sealed class GameRoomInstance : IAsyncDisposable
             if (OnPlayerLockedMove is not null)
                 await OnPlayerLockedMove(RoomCode, userId);
 
-            // Tüm oyuncular hamlesini kilitlediyse sayacı beklemeden turu bitir
             bool allLocked = _players.Values.All(p => p.CurrentMoveLeafId is not null);
             if (allLocked)
             {
-                _roundTimerCts?.Cancel();
+                _phaseTimerCts?.Cancel();
                 var reveals = await FinalizeRoundInternalAsync();
                 return reveals[userId];
             }
@@ -192,6 +211,26 @@ public sealed class GameRoomInstance : IAsyncDisposable
         }
     }
 
+    private void ValidateCanStartInternal(string requesterUserId)
+    {
+        if (State != RoomState.WaitingInLobby)
+            throw new InvalidOperationException("Oyun zaten başlatılmış.");
+
+        if (!_players.TryGetValue(requesterUserId, out var requester) || !requester.IsHost)
+            throw new UnauthorizedAccessException("Oyunu yalnızca oda kurucusu başlatabilir.");
+
+        if (_players.Count < GameConstants.MinPlayers)
+            throw new InvalidOperationException($"Başlamak için en az {GameConstants.MinPlayers} oyuncu gerekir.");
+    }
+
+    private CancellationToken ResetPhaseTimerToken()
+    {
+        _phaseTimerCts?.Cancel();
+        _phaseTimerCts?.Dispose();
+        _phaseTimerCts = new CancellationTokenSource();
+        return _phaseTimerCts.Token;
+    }
+
     private async Task StartNextRoundInternalAsync()
     {
         CurrentRound++;
@@ -205,14 +244,9 @@ public sealed class GameRoomInstance : IAsyncDisposable
 
         _roundEndsAtUtc = DateTimeOffset.UtcNow.AddSeconds(Settings.RoundDurationSeconds);
 
-        _roundTimerCts?.Cancel();
-        _roundTimerCts?.Dispose();
-        _roundTimerCts = new CancellationTokenSource();
-
         int roundSnapshot = CurrentRound;
-        var token = _roundTimerCts.Token;
+        var token = ResetPhaseTimerToken();
 
-        // Arka planda bu tur için bağımsız PeriodicTimer başlat
         _ = RunRoundTimerAsync(roundSnapshot, token);
 
         if (OnRoundStarted is not null)
@@ -229,7 +263,6 @@ public sealed class GameRoomInstance : IAsyncDisposable
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
-                // Ağ gecikmesi için 300 ms tolerans (GracePeriodMs) ekle
                 var deadlineWithGrace = _roundEndsAtUtc.AddMilliseconds(GameConstants.GracePeriodMs);
                 if (DateTimeOffset.UtcNow >= deadlineWithGrace)
                 {
@@ -240,7 +273,7 @@ public sealed class GameRoomInstance : IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
-            // Oyuncular erken kilitlediği için sayaç temiz şekilde durduruldu
+            // Tur erken bittiği için sayaç temiz şekilde durduruldu
         }
     }
 
@@ -249,7 +282,6 @@ public sealed class GameRoomInstance : IAsyncDisposable
         await _lock.WaitAsync();
         try
         {
-            // Yarış durumu koruması: Tur zaten bitmişse ikinci kez kapatma
             if (State != RoomState.RoundActive || CurrentRound != roundNumber)
                 return;
 
@@ -258,6 +290,32 @@ public sealed class GameRoomInstance : IAsyncDisposable
         finally
         {
             _lock.Release();
+        }
+    }
+
+    private async Task RunAutoAdvanceTimerAsync(int finishedRoundNumber, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(GameConstants.RevealDurationSeconds), ct);
+
+            await _lock.WaitAsync(ct);
+            try
+            {
+                // Host zaten erken geçirdiyse veya oda kapandıysa tekrar ilerletme
+                if (State != RoomState.RoundReveal || CurrentRound != finishedRoundNumber)
+                    return;
+
+                await StartNextRoundInternalAsync();
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Host manuel ilerletti veya oda kapatıldı
         }
     }
 
@@ -289,7 +347,6 @@ public sealed class GameRoomInstance : IAsyncDisposable
         bool isGameOver = targetFound || CurrentRound >= TotalRounds;
         State = isGameOver ? RoomState.GameOver : RoomState.RoundReveal;
 
-        // Her oyuncu için kişiselleştirilmiş (blöf korumalı) sonuç paketi üret
         var personalizedReveals = new Dictionary<string, RoundRevealDto>();
         foreach (var viewer in _players.Values)
         {
@@ -316,6 +373,38 @@ public sealed class GameRoomInstance : IAsyncDisposable
             await OnRoundFinalized(RoomCode, personalizedReveals, isGameOver, isGameOver ? _secretLeafId : string.Empty);
         }
 
+        if (isGameOver)
+        {
+            _phaseTimerCts?.Cancel();
+
+            var winnerSession = _players.Values
+                .OrderByDescending(p => p.TotalScore)
+                .FirstOrDefault();
+
+            Guid? winnerGuid = winnerSession is not null && !winnerSession.IsBot && Guid.TryParse(winnerSession.UserId, out var parsed)
+                ? parsed
+                : null;
+
+            int durationSeconds = Math.Max(1, (int)Math.Round((DateTimeOffset.UtcNow - _matchStartedAtUtc).TotalSeconds));
+
+            if (OnMatchCompleted is not null)
+            {
+                await OnMatchCompleted(new MatchCompletedEvent(
+                    RoomCode,
+                    Settings.Difficulty,
+                    Settings.Mode,
+                    _secretLeafId,
+                    winnerGuid,
+                    durationSeconds));
+            }
+        }
+        else
+        {
+            // Oyun bitmediyse 5 saniye sonra otomatik olarak sonraki tura geç
+            var token = ResetPhaseTimerToken();
+            _ = RunAutoAdvanceTimerAsync(CurrentRound, token);
+        }
+
         return personalizedReveals;
     }
 
@@ -330,8 +419,8 @@ public sealed class GameRoomInstance : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _roundTimerCts?.Cancel();
-        _roundTimerCts?.Dispose();
+        _phaseTimerCts?.Cancel();
+        _phaseTimerCts?.Dispose();
         _lock.Dispose();
         await Task.CompletedTask;
     }

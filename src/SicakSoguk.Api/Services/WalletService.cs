@@ -62,6 +62,19 @@ public sealed class WalletService
         return true;
     }
 
+    public async Task RefundTicketAsync(Guid userId, CancellationToken ct = default)
+    {
+        var user = await _db.Users
+            .Include(u => u.Wallet)
+            .FirstOrDefaultAsync(u => u.Id == userId, ct);
+
+        if (user?.Wallet is null || user.IsVip)
+            return;
+
+        user.Wallet.TicketsRemaining += 1;
+        await _db.SaveChangesAsync(ct);
+    }
+
     private static bool RefreshIfNewUtcDay(UserProfile user, TicketWallet wallet)
     {
         bool changed = false;

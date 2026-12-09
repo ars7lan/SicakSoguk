@@ -21,6 +21,8 @@ public static class GameConstants
     public const int MaxChatLength = 140;
     public const int AfkRoundLimit = 2;
     public const int MaxJokersPerMatch = 2;
+    public const int RevealDurationSeconds = 5;
+
 }
 
 public enum Difficulty { Easy, Medium, Hard, ExtraHard }
