@@ -1,3 +1,4 @@
+using System.Linq;
 using SicakSoguk.Maui.ViewModels;
 
 namespace SicakSoguk.Maui.Views;
@@ -21,20 +22,22 @@ public partial class HomePage : ContentPage
 
     private void OnCodeEntryTextChanged(object? sender, TextChangedEventArgs e)
     {
-        if (sender is not Entry current)
+        if (sender is not Entry currentEntry || currentEntry.Parent is not Border currentBorder || currentBorder.Parent is not Grid grid)
             return;
 
-        if (!string.IsNullOrEmpty(e.NewTextValue) && e.NewTextValue.Length == 1)
-        {
-            if (current == CodeEntry1) CodeEntry2.Focus();
-            else if (current == CodeEntry2) CodeEntry3.Focus();
-            else if (current == CodeEntry3) CodeEntry4.Focus();
-        }
-        else if (string.IsNullOrEmpty(e.NewTextValue) && !string.IsNullOrEmpty(e.OldTextValue))
-        {
-            if (current == CodeEntry4) CodeEntry3.Focus();
-            else if (current == CodeEntry3) CodeEntry2.Focus();
-            else if (current == CodeEntry2) CodeEntry1.Focus();
-        }
+        var entries = grid.Children
+            .OfType<Border>()
+            .Select(b => b.Content)
+            .OfType<Entry>()
+            .ToList();
+
+        var index = entries.IndexOf(currentEntry);
+        if (index < 0)
+            return;
+
+        if (!string.IsNullOrEmpty(e.NewTextValue) && index < entries.Count - 1)
+            entries[index + 1].Focus();
+        else if (string.IsNullOrEmpty(e.NewTextValue) && index > 0)
+            entries[index - 1].Focus();
     }
 }

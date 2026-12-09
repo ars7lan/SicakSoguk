@@ -26,13 +26,14 @@ public sealed class ApiService
     private readonly SessionState _session;
 
     public string BaseUrl { get; }
+    public string? LastAuthError { get; private set; }
 
     public ApiService(SessionState session)
     {
         _session = session;
         BaseUrl = DeviceInfo.Platform == DevicePlatform.Android
             ? "http://10.0.2.2:5170"
-            : "http://localhost:5170";
+            : "http://127.0.0.1:5170";
 
         _httpClient = new HttpClient
         {
@@ -46,25 +47,41 @@ public sealed class ApiService
         if (_session.IsAuthenticated)
             return true;
 
-        var deviceId = await GetOrCreateDeviceIdAsync();
-        var savedName = Preferences.Default.Get(DisplayNameKey, string.Empty);
-        var displayName = !string.IsNullOrWhiteSpace(preferredDisplayName)
-            ? preferredDisplayName.Trim()
-            : (!string.IsNullOrWhiteSpace(savedName) ? savedName : $"Oyuncu_{deviceId[..4].ToUpperInvariant()}");
+        try
+        {
+            var deviceId = await GetOrCreateDeviceIdAsync();
+            var savedName = Preferences.Default.Get(DisplayNameKey, string.Empty);
+            var displayName = !string.IsNullOrWhiteSpace(preferredDisplayName)
+                ? preferredDisplayName.Trim()
+                : (!string.IsNullOrWhiteSpace(savedName) ? savedName : $"Oyuncu{deviceId[..4].ToUpperInvariant()}");
 
-        var request = new GuestLoginRequest(deviceId, displayName, "tr");
-        using var response = await _httpClient.PostAsJsonAsync("/api/auth/guest", request, ct);
-        if (!response.IsSuccessStatusCode)
+            var request = new GuestLoginRequest(deviceId, displayName, "tr");
+            using var response = await _httpClient.PostAsJsonAsync("/api/auth/guest", request, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorBody = await response.Content.ReadAsStringAsync(ct);
+                LastAuthError = $"Giriş reddedildi ({(int)response.StatusCode}): {errorBody}";
+                return false;
+            }
+
+            var auth = await response.Content.ReadFromJsonAsync<AuthResponse>(cancellationToken: ct);
+            if (auth is null)
+            {
+                LastAuthError = "Sunucudan boş oturum yanıtı döndü.";
+                return false;
+            }
+
+            LastAuthError = null;
+            _session.ApplyAuth(auth);
+            Preferences.Default.Set(DisplayNameKey, auth.DisplayName);
+            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LastAuthError = $"Bağlantı hatası ({BaseUrl}): {ex.Message}";
             return false;
-
-        var auth = await response.Content.ReadFromJsonAsync<AuthResponse>(cancellationToken: ct);
-        if (auth is null)
-            return false;
-
-        _session.ApplyAuth(auth);
-        Preferences.Default.Set(DisplayNameKey, auth.DisplayName);
-        _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
-        return true;
+        }
     }
 
     public async Task<WalletDto?> RefreshWalletAsync(CancellationToken ct = default)
@@ -82,13 +99,15 @@ public sealed class ApiService
     public async Task<RoomSnapshotDto?> CreateRoomAsync(RoomSettingsDto settings, CancellationToken ct = default)
     {
         if (!await EnsureAuthenticatedAsync(ct: ct))
-            throw new InvalidOperationException("Oturum açılamadı.");
+            throw new InvalidOperationException(LastAuthError ?? "Sunucuya bağlanılamadı.");
 
         using var response = await _httpClient.PostAsJsonAsync("/api/rooms", settings, ct);
         if (!response.IsSuccessStatusCode)
         {
             var errorBody = await response.Content.ReadAsStringAsync(ct);
-            throw new InvalidOperationException(string.IsNullOrWhiteSpace(errorBody) ? "Oda oluşturulamadı." : errorBody);
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(errorBody)
+                ? $"Oda oluşturulamadı ({(int)response.StatusCode})."
+                : errorBody);
         }
 
         return await response.Content.ReadFromJsonAsync<RoomSnapshotDto>(cancellationToken: ct);
@@ -97,14 +116,16 @@ public sealed class ApiService
     public async Task<RoomSnapshotDto?> JoinRoomAsync(string roomCode, CancellationToken ct = default)
     {
         if (!await EnsureAuthenticatedAsync(ct: ct))
-            throw new InvalidOperationException("Oturum açılamadı.");
+            throw new InvalidOperationException(LastAuthError ?? "Sunucuya bağlanılamadı.");
 
         var normalizedCode = roomCode.Trim().ToUpperInvariant();
         using var response = await _httpClient.PostAsync($"/api/rooms/{normalizedCode}/join", null, ct);
         if (!response.IsSuccessStatusCode)
         {
             var errorBody = await response.Content.ReadAsStringAsync(ct);
-            throw new InvalidOperationException(string.IsNullOrWhiteSpace(errorBody) ? "Oda bulunamadı veya dolu." : errorBody);
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(errorBody)
+                ? "Oda bulunamadı veya dolu."
+                : errorBody);
         }
 
         return await response.Content.ReadFromJsonAsync<RoomSnapshotDto>(cancellationToken: ct);

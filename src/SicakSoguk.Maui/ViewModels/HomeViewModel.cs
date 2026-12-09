@@ -71,7 +71,7 @@ public partial class HomeViewModel : ObservableObject
             var ok = await _apiService.EnsureAuthenticatedAsync();
             if (!ok)
             {
-                JoinErrorMessage = $"Sunucuya bağlanılamadı ({_apiService.BaseUrl}).";
+                JoinErrorMessage = _apiService.LastAuthError ?? $"Sunucuya bağlanılamadı ({_apiService.BaseUrl}).";
                 return;
             }
 
@@ -122,17 +122,16 @@ public partial class HomeViewModel : ObservableObject
             var snapshot = await _apiService.CreateRoomAsync(CurrentRoomSettings);
             if (snapshot is null)
             {
-                JoinErrorMessage = "Oda yanıtı alınamadı.";
+                JoinErrorMessage = "Sunucudan oda bilgisi alınamadı.";
                 return;
             }
 
-            var wallet = await _apiService.RefreshWalletAsync();
-            if (wallet is not null)
-                TicketCount = wallet.TicketsRemaining;
+            if (!string.IsNullOrWhiteSpace(_session.DisplayName))
+                DisplayName = _session.DisplayName;
 
             var currentUserId = _session.UserIdString;
             if (string.IsNullOrEmpty(currentUserId))
-                currentUserId = snapshot.Players.FirstOrDefault(p => p.IsHost)?.UserId ?? string.Empty;
+                currentUserId = snapshot.Players.FirstOrDefault()?.UserId ?? string.Empty;
 
             await Shell.Current.GoToAsync("LobbyPage", new Dictionary<string, object>
             {
@@ -175,6 +174,9 @@ public partial class HomeViewModel : ObservableObject
                 JoinErrorMessage = "Odaya katılınamadı.";
                 return;
             }
+
+            if (!string.IsNullOrWhiteSpace(_session.DisplayName))
+                DisplayName = _session.DisplayName;
 
             var currentUserId = _session.UserIdString;
             if (string.IsNullOrEmpty(currentUserId))
@@ -230,7 +232,6 @@ public partial class HomeViewModel : ObservableObject
             IsBusy = false;
         }
     }
-
 
     [RelayCommand]
     private async Task OpenTicketsInfoAsync()
