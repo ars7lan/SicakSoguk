@@ -54,6 +54,22 @@ public sealed class GameHub : Hub<IGameClient>, IGameServer
         }
     }
 
+    public async Task<RoomSnapshotDto> AddBotAsync(string roomCode)
+    {
+        try
+        {
+            var (userId, _) = GetCurrentUserOrThrow();
+            await _rateLimiter.EnsureAllowedAsync($"rl:add_bot:{userId}", maxRequests: 6, windowSeconds: 30);
+
+            return await _roomManager.AddBotToRoomAsync(roomCode, userId);
+        }
+        catch (Exception ex)
+        {
+            await NotifyAndThrowAsync("ADD_BOT_FAILED", ex);
+            throw;
+        }
+    }
+
     public async Task StartGameAsync(string roomCode)
     {
         try
@@ -92,7 +108,6 @@ public sealed class GameHub : Hub<IGameClient>, IGameServer
         try
         {
             var (userId, _) = GetCurrentUserOrThrow();
-            // 10 saniyede en fazla 5 blöf mesajı
             await _rateLimiter.EnsureAllowedAsync($"rl:chat:{userId}", maxRequests: 5, windowSeconds: 10);
 
             var room = _roomManager.GetRoomOrThrow(roomCode);

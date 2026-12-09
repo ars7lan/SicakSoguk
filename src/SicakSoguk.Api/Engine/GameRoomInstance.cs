@@ -22,14 +22,18 @@ public sealed class RoomPlayerSession
     public int TotalScore { get; set; }
     public string? CurrentMoveLeafId { get; set; }
     public DateTimeOffset? LockedAtUtc { get; set; }
+    public List<BotMoveRecord> BotHistory { get; } = new();
 }
 
 public sealed class GameRoomInstance : IAsyncDisposable
 {
+    private static readonly string[] BotNames = ["Bot Arda", "Bot Ece", "Bot Kaan", "Bot Selin"];
+
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly Dictionary<string, RoomPlayerSession> _players = new();
     private readonly MapCatalogService _catalog;
     private readonly LcaEngine _lcaEngine;
+    private readonly SmartBotEngine _botEngine;
 
     private string _secretLeafId = string.Empty;
     private DateTimeOffset _matchStartedAtUtc;
@@ -44,7 +48,6 @@ public sealed class GameRoomInstance : IAsyncDisposable
     public Func<MatchCompletedEvent, Task>? OnMatchCompleted { get; set; }
     public Func<string, ChatMessageDto, Task>? OnChatMessageSent { get; set; }
 
-
     public string RoomCode { get; }
     public RoomSettingsDto Settings { get; }
     public RoomState State { get; private set; } = RoomState.WaitingInLobby;
@@ -55,12 +58,14 @@ public sealed class GameRoomInstance : IAsyncDisposable
         string roomCode,
         RoomSettingsDto settings,
         MapCatalogService catalog,
-        LcaEngine lcaEngine)
+        LcaEngine lcaEngine,
+        SmartBotEngine botEngine)
     {
         RoomCode = roomCode;
         Settings = settings;
         _catalog = catalog;
         _lcaEngine = lcaEngine;
+        _botEngine = botEngine;
         TotalRounds = GameConstants.MaxRounds[settings.Difficulty];
     }
 
@@ -87,6 +92,49 @@ public sealed class GameRoomInstance : IAsyncDisposable
                     IsReady = true
                 };
             }
+
+            var snapshot = BuildSnapshotInternal();
+            if (OnRoomUpdated is not null)
+                await OnRoomUpdated(RoomCode, snapshot);
+
+            return snapshot;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    public async Task<RoomSnapshotDto> AddBotAsync(string requesterUserId)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            if (State != RoomState.WaitingInLobby)
+                throw new InvalidOperationException("Maç başladıktan sonra odaya bot eklenemez.");
+
+            if (!_players.TryGetValue(requesterUserId, out var requester) || !requester.IsHost)
+                throw new UnauthorizedAccessException("Odaya botu yalnızca oda kurucusu ekleyebilir.");
+
+            if (_players.Count >= GameConstants.MaxPlayers)
+                throw new InvalidOperationException("Oda maksimum oyuncu kapasitesine ulaştı.");
+
+            var usedNames = _players.Values
+                .Select(p => p.DisplayName)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            string botName = BotNames.FirstOrDefault(n => !usedNames.Contains(n))
+                ?? $"Bot #{_players.Count + 1}";
+
+            string botId = $"bot_{Guid.NewGuid():N}";
+            _players[botId] = new RoomPlayerSession
+            {
+                UserId = botId,
+                DisplayName = botName,
+                IsHost = false,
+                IsBot = true,
+                IsReady = true
+            };
 
             var snapshot = BuildSnapshotInternal();
             if (OnRoomUpdated is not null)
@@ -212,12 +260,12 @@ public sealed class GameRoomInstance : IAsyncDisposable
             _lock.Release();
         }
     }
+
     public async Task SendChatAsync(string userId, string content)
     {
         if (string.IsNullOrWhiteSpace(content))
             throw new ArgumentException("Boş mesaj gönderilemez.");
 
-        // Satır kaydırma ve kontrol karakterlerini temizle, uzunluğu sınırla
         string sanitized = new string(content.Trim().Where(c => !char.IsControl(c)).ToArray());
         if (sanitized.Length == 0)
             throw new ArgumentException("Geçersiz mesaj içeriği.");
@@ -262,7 +310,6 @@ public sealed class GameRoomInstance : IAsyncDisposable
                 ? Math.Max(0, (int)Math.Ceiling((_roundEndsAtUtc - DateTimeOffset.UtcNow).TotalSeconds))
                 : 0;
 
-            // Lobi aşamasında harita henüz gizlidir; oyun başladıysa harita ağacını da gönder
             IReadOnlyList<MapNodeDto> mapNodes = State == RoomState.WaitingInLobby
                 ? Array.Empty<MapNodeDto>()
                 : _catalog.GetLocalizedMap(Settings.Difficulty, "tr");
@@ -313,6 +360,12 @@ public sealed class GameRoomInstance : IAsyncDisposable
 
         _ = RunRoundTimerAsync(roundSnapshot, token);
 
+        // Odadaki her bot için bağımsız düşünme sayacı başlat
+        foreach (var bot in _players.Values.Where(p => p.IsBot))
+        {
+            _ = RunBotTurnAsync(bot.UserId, roundSnapshot, token);
+        }
+
         if (OnRoundStarted is not null)
         {
             var mapNodes = _catalog.GetLocalizedMap(Settings.Difficulty, "tr");
@@ -357,6 +410,44 @@ public sealed class GameRoomInstance : IAsyncDisposable
         }
     }
 
+    private async Task RunBotTurnAsync(string botUserId, int roundNumber, CancellationToken ct)
+    {
+        try
+        {
+            // İnsansı düşünme süresi (1.8 sn - 6.5 sn arası)
+            int maxAllowedMs = Math.Max(2000, (Settings.RoundDurationSeconds - 2) * 1000);
+            int delayMs = Random.Shared.Next(1800, Math.Min(6500, maxAllowedMs) + 1);
+            await Task.Delay(delayMs, ct);
+
+            string chosenLeafId;
+            await _lock.WaitAsync(ct);
+            try
+            {
+                if (State != RoomState.RoundActive || CurrentRound != roundNumber)
+                    return;
+
+                if (!_players.TryGetValue(botUserId, out var bot) || bot.CurrentMoveLeafId is not null)
+                    return;
+
+                chosenLeafId = _botEngine.ChooseNextLeaf(Settings.Difficulty, bot.BotHistory);
+            }
+            finally
+            {
+                _lock.Release();
+            }
+
+            await LockMoveAsync(botUserId, chosenLeafId);
+        }
+        catch (OperationCanceledException)
+        {
+            // Tur erken kapandıysa bot hamlesi iptal edilir
+        }
+        catch (InvalidOperationException)
+        {
+            // Tur durumu değiştiyse sessizce çık
+        }
+    }
+
     private async Task RunAutoAdvanceTimerAsync(int finishedRoundNumber, CancellationToken ct)
     {
         try
@@ -366,7 +457,6 @@ public sealed class GameRoomInstance : IAsyncDisposable
             await _lock.WaitAsync(ct);
             try
             {
-                // Host zaten erken geçirdiyse veya oda kapandıysa tekrar ilerletme
                 if (State != RoomState.RoundReveal || CurrentRound != finishedRoundNumber)
                     return;
 
@@ -406,6 +496,12 @@ public sealed class GameRoomInstance : IAsyncDisposable
                 targetFound = true;
 
             rawEvaluations[player.UserId] = (eval.TopCategoryId, player.CurrentMoveLeafId, eval.Temperature, points);
+
+            // Bot ise bu turun sonucunu kendi hafızasına ekle
+            if (player.IsBot)
+            {
+                player.BotHistory.Add(new BotMoveRecord(player.CurrentMoveLeafId, eval.Temperature));
+            }
         }
 
         bool isGameOver = targetFound || CurrentRound >= TotalRounds;
@@ -464,7 +560,6 @@ public sealed class GameRoomInstance : IAsyncDisposable
         }
         else
         {
-            // Oyun bitmediyse 5 saniye sonra otomatik olarak sonraki tura geç
             var token = ResetPhaseTimerToken();
             _ = RunAutoAdvanceTimerAsync(CurrentRound, token);
         }

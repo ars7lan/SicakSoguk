@@ -5,15 +5,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using SicakSoguk.Api.Data;
 using SicakSoguk.Api.Data.Entities;
+using SicakSoguk.Api.Engine;
+using SicakSoguk.Api.Hubs;
 using SicakSoguk.Api.Services;
 using SicakSoguk.Shared;
 using SicakSoguk.Shared.Contracts;
-using SicakSoguk.Api.Engine;
-using SicakSoguk.Api.Hubs;
 using StackExchange.Redis;
-
-
-
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,9 +24,8 @@ builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddSingleton<MapCatalogService>();
 builder.Services.AddSingleton<LcaEngine>();
+builder.Services.AddSingleton<SmartBotEngine>();
 builder.Services.AddSingleton<RoomManagerService>();
-
-
 
 var jwtSection = builder.Configuration.GetSection("Jwt");
 var secretKey = jwtSection["SecretKey"]
@@ -50,7 +46,6 @@ builder.Services
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey))
         };
 
-        // Faz 2 SignalR bağlantılarında query string üzerinden gelen token'ı okuma hazırlığı
         options.Events = new JwtBearerEvents
         {
             OnMessageReceived = context =>
@@ -68,11 +63,11 @@ builder.Services
 
 builder.Services.AddAuthorization();
 builder.Services.AddSignalR();
+
 var redisConnection = builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379,abortConnect=false";
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
     ConnectionMultiplexer.Connect(redisConnection));
 builder.Services.AddSingleton<RateLimiterService>();
-
 
 var app = builder.Build();
 
@@ -92,6 +87,7 @@ app.MapPost("/api/auth/guest", async (
 {
     if (string.IsNullOrWhiteSpace(request.DeviceId) || request.DeviceId.Length > 128)
         return Results.BadRequest(new { error = "Geçersiz cihaz kimliği." });
+
     bool allowed = await rateLimiter.IsAllowedAsync($"rl:guest_login:{request.DeviceId.Trim()}", maxRequests: 10, windowSeconds: 60);
     if (!allowed)
         return Results.StatusCode(StatusCodes.Status429TooManyRequests);
@@ -226,6 +222,19 @@ app.MapPost("/api/rooms/{roomCode}/join", async (
     return Results.Ok(snapshot);
 }).RequireAuthorization();
 
+// 7b. Odaya Akıllı Bot Ekle
+app.MapPost("/api/rooms/{roomCode}/bots", async (
+    string roomCode,
+    ClaimsPrincipal principal,
+    RoomManagerService roomManager) =>
+{
+    var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (string.IsNullOrEmpty(userId)) return Results.Unauthorized();
+
+    var snapshot = await roomManager.AddBotToRoomAsync(roomCode, userId);
+    return Results.Ok(snapshot);
+}).RequireAuthorization();
+
 // 8. Oyunu Başlat (Bilet Kontrolü + Tahsilatı ile)
 app.MapPost("/api/rooms/{roomCode}/start", async (
     string roomCode,
@@ -238,7 +247,6 @@ app.MapPost("/api/rooms/{roomCode}/start", async (
     var snapshot = await roomManager.StartGameAsync(roomCode, userId);
     return Results.Ok(snapshot);
 }).RequireAuthorization();
-
 
 // 9. Hamleyi Kilitle
 app.MapPost("/api/rooms/{roomCode}/lock", async (
@@ -290,6 +298,5 @@ public sealed record LcaTestRequest(
     string? SecretLeafId,
     string GuessLeafId,
     int RemainingSeconds = 10);
+
 public sealed record LockMoveRequest(string LeafNodeId);
-
-

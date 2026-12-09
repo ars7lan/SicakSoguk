@@ -16,17 +16,20 @@ public sealed class RoomManagerService
     private readonly ConcurrentDictionary<string, GameRoomInstance> _rooms = new(StringComparer.OrdinalIgnoreCase);
     private readonly MapCatalogService _catalog;
     private readonly LcaEngine _lcaEngine;
+    private readonly SmartBotEngine _botEngine;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IHubContext<GameHub, IGameClient> _hubContext;
 
     public RoomManagerService(
         MapCatalogService catalog,
         LcaEngine lcaEngine,
+        SmartBotEngine botEngine,
         IServiceScopeFactory scopeFactory,
         IHubContext<GameHub, IGameClient> hubContext)
     {
         _catalog = catalog;
         _lcaEngine = lcaEngine;
+        _botEngine = botEngine;
         _scopeFactory = scopeFactory;
         _hubContext = hubContext;
     }
@@ -42,7 +45,7 @@ public sealed class RoomManagerService
         do
         {
             code = GenerateRoomCode();
-            room = new GameRoomInstance(code, settings, _catalog, _lcaEngine);
+            room = new GameRoomInstance(code, settings, _catalog, _lcaEngine, _botEngine);
         } while (!_rooms.TryAdd(code, room));
 
         WireRoomEvents(room);
@@ -54,6 +57,12 @@ public sealed class RoomManagerService
     {
         var room = GetRoomOrThrow(roomCode);
         return await room.AddPlayerAsync(userId, displayName);
+    }
+
+    public async Task<RoomSnapshotDto> AddBotToRoomAsync(string roomCode, string requesterUserId)
+    {
+        var room = GetRoomOrThrow(roomCode);
+        return await room.AddBotAsync(requesterUserId);
     }
 
     public async Task<RoomSnapshotDto> StartGameAsync(string roomCode, string requesterUserId)
@@ -144,6 +153,7 @@ public sealed class RoomManagerService
                 }
             }
         };
+
         room.OnChatMessageSent = async (code, message) =>
         {
             await _hubContext.Clients.Group(code).ReceiveChatMessage(message);

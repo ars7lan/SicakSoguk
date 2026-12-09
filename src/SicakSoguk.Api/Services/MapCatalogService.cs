@@ -110,6 +110,9 @@ public sealed class MapCatalogService
     }
 
     public int GetMaxDepth(Difficulty difficulty) => GetCompiledMap(difficulty).MaxDepth;
+    public IReadOnlyList<IndexedMapNode> GetAllLeafNodes(Difficulty difficulty)
+    => GetCompiledMap(difficulty).LeafNodes;
+
 
     public IndexedMapNode GetNode(Difficulty difficulty, string nodeId)
     {

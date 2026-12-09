@@ -23,6 +23,8 @@ public interface IGameServer
 {
     Task<RoomSnapshotDto> CreateRoomAsync(RoomSettingsDto settings);
     Task<RoomSnapshotDto> JoinRoomAsync(string roomCode);
+    Task<RoomSnapshotDto> AddBotAsync(string roomCode);
+
     Task StartGameAsync(string roomCode);
     Task LockMoveAsync(string roomCode, string leafNodeId);
     Task UseJokerAsync(string roomCode, JokerType jokerType, string? targetUserId);
