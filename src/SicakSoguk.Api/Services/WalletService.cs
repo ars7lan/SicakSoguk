@@ -75,6 +75,24 @@ public sealed class WalletService
         await _db.SaveChangesAsync(ct);
     }
 
+    public async Task<WalletDto> GrantAdRewardAsync(Guid userId, int ticketsGranted, CancellationToken ct = default)
+    {
+        var user = await _db.Users
+            .Include(u => u.Wallet)
+            .FirstOrDefaultAsync(u => u.Id == userId, ct)
+            ?? throw new InvalidOperationException("Kullanıcı bulunamadı.");
+
+        var wallet = user.Wallet ?? throw new InvalidOperationException("Kullanıcı cüzdanı bulunamadı.");
+
+        RefreshIfNewUtcDay(user, wallet);
+
+        var safeAmount = Math.Clamp(ticketsGranted, 1, 5);
+        wallet.TicketsRemaining = Math.Min(wallet.TicketsRemaining + safeAmount, 30);
+
+        await _db.SaveChangesAsync(ct);
+        return new WalletDto(wallet.TicketsRemaining, user.IsVip, wallet.LastResetDateUtc);
+    }
+
     private static bool RefreshIfNewUtcDay(UserProfile user, TicketWallet wallet)
     {
         bool changed = false;

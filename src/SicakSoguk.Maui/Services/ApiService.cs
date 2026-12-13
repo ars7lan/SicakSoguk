@@ -96,6 +96,26 @@ public sealed class ApiService
         return wallet;
     }
 
+    public async Task<WalletDto?> ClaimAdRewardAsync(int ticketsGranted = 2, CancellationToken ct = default)
+    {
+        if (!await EnsureAuthenticatedAsync(ct: ct))
+            return null;
+
+        using var response = await _httpClient.PostAsJsonAsync(
+            "/api/wallet/ad-reward",
+            new { TicketsGranted = ticketsGranted },
+            ct);
+
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        var wallet = await response.Content.ReadFromJsonAsync<WalletDto>(cancellationToken: ct);
+        if (wallet is not null)
+            _session.UpdateWallet(wallet);
+
+        return wallet;
+    }
+
     public async Task<RoomSnapshotDto?> CreateRoomAsync(RoomSettingsDto settings, CancellationToken ct = default)
     {
         if (!await EnsureAuthenticatedAsync(ct: ct))

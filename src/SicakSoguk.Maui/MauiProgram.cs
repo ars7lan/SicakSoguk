@@ -24,6 +24,8 @@ public static class MauiProgram
 		// Core Services
 		builder.Services.AddSingleton<SessionState>();
 		builder.Services.AddSingleton<ApiService>();
+		builder.Services.AddSingleton<IRoomInviteService, RoomInviteService>();
+		builder.Services.AddSingleton<IRewardedAdService, RewardedAdService>();
 		builder.Services.AddSingleton<GameHubClient>();
 
 		// ViewModels

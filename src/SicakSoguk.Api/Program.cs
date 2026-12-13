@@ -167,6 +167,31 @@ app.MapPost("/api/wallet/consume-test", async (
     return Results.Ok(wallet);
 }).RequireAuthorization();
 
+// 3.5 Ödüllü Reklam Sonrası Bilet Ekleme
+app.MapPost("/api/wallet/ad-reward", async (
+    ClaimsPrincipal principal,
+    System.Text.Json.JsonElement? body,
+    WalletService walletService,
+    CancellationToken ct) =>
+{
+    var userIdStr = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!Guid.TryParse(userIdStr, out var userId))
+        return Results.Unauthorized();
+
+    int ticketsGranted = 2;
+    if (body is { ValueKind: System.Text.Json.JsonValueKind.Object } obj)
+    {
+        if ((obj.TryGetProperty("ticketsGranted", out var prop) || obj.TryGetProperty("TicketsGranted", out prop)) &&
+            prop.TryGetInt32(out var parsed))
+        {
+            ticketsGranted = parsed;
+        }
+    }
+
+    var wallet = await walletService.GrantAdRewardAsync(userId, ticketsGranted, ct);
+    return Results.Ok(wallet);
+}).RequireAuthorization();
+
 // 4. Harita Ağacını Seçilen Dilde Getir
 app.MapGet("/api/maps/{difficulty}", (
     Difficulty difficulty,

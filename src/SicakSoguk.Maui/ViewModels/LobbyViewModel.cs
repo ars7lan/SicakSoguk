@@ -11,6 +11,7 @@ public partial class LobbyViewModel : ObservableObject, IQueryAttributable
 {
     private readonly GameHubClient _hubClient;
     private readonly SessionState _session;
+    private readonly IRoomInviteService _roomInviteService;
 
     private bool _isSubscribed;
     private bool _isNavigatingToGame;
@@ -50,10 +51,17 @@ public partial class LobbyViewModel : ObservableObject, IQueryAttributable
 
     public ObservableCollection<ChatMessageDto> ChatMessages { get; } = new();
 
-    public LobbyViewModel(GameHubClient hubClient, SessionState session)
+    public LobbyViewModel(
+        GameHubClient hubClient,
+        SessionState session,
+        IRoomInviteService? roomInviteService = null)
     {
         _hubClient = hubClient;
         _session = session;
+        _roomInviteService = roomInviteService
+            ?? IPlatformApplication.Current?.Services.GetService<IRoomInviteService>()
+            ?? new RoomInviteService();
+
         CurrentUserId = session.UserIdString;
         if (session.Wallet is not null)
             TicketCount = session.Wallet.TicketsRemaining;
@@ -195,10 +203,27 @@ public partial class LobbyViewModel : ObservableObject, IQueryAttributable
         if (string.IsNullOrWhiteSpace(RoomSnapshot.RoomCode))
             return;
 
-        await Clipboard.Default.SetTextAsync(RoomSnapshot.RoomCode);
+        await _roomInviteService.CopyRoomCodeAsync(RoomSnapshot.RoomCode);
         IsCodeCopied = true;
         await Task.Delay(1800);
         IsCodeCopied = false;
+    }
+
+    [RelayCommand]
+    private async Task ShareRoomInviteAsync()
+    {
+        if (string.IsNullOrWhiteSpace(RoomSnapshot.RoomCode))
+            return;
+
+        var difficultyLabel = RoomSnapshot.Settings.Difficulty.ToString() switch
+        {
+            "Easy" => "Kolay",
+            "Medium" => "Orta",
+            "Hard" => "Zor",
+            _ => null
+        };
+
+        await _roomInviteService.ShareRoomInviteAsync(RoomSnapshot.RoomCode, difficultyLabel);
     }
 
     [RelayCommand]

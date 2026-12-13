@@ -74,9 +74,9 @@
         <ScrollView Grid.Row="1">
             <VerticalStackLayout Spacing="14">
 
-                <!-- Large Room Code Card ("K7M9" + Copy Button) -->
+                <!-- Large Room Code Card ("K7M9" + Copy & Share Buttons) -->
                 <Border Style="{StaticResource TactileCardStyle}">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                         <VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
                             <Label
                                 Text="Oda Kodu"
@@ -84,8 +84,8 @@
                             <Label
                                 Text="{Binding RoomSnapshot.RoomCode}"
                                 FontFamily="NunitoExtraBold"
-                                FontSize="36"
-                                CharacterSpacing="4"
+                                FontSize="32"
+                                CharacterSpacing="3"
                                 TextColor="{StaticResource InkColor}" />
                         </VerticalStackLayout>
 
@@ -95,7 +95,7 @@
                             Stroke="{StaticResource InkColor}"
                             StrokeThickness="2"
                             StrokeShape="RoundRectangle 12"
-                            Padding="14,10"
+                            Padding="12,10"
                             VerticalOptions="Center">
                             <Border.Shadow>
                                 <Shadow Brush="{StaticResource InkColor}" Offset="0,3" Radius="0" Opacity="1" />
@@ -125,6 +125,39 @@
                                     FontFamily="DMSansBold"
                                     FontSize="13"
                                     TextColor="{StaticResource SuccessInkColor}"
+                                    VerticalOptions="Center" />
+                            </HorizontalStackLayout>
+                        </Border>
+
+                        <Border
+                            Grid.Column="2"
+                            BackgroundColor="{StaticResource CoralColor}"
+                            Stroke="{StaticResource InkColor}"
+                            StrokeThickness="2"
+                            StrokeShape="RoundRectangle 12"
+                            Padding="12,10"
+                            VerticalOptions="Center">
+                            <Border.Shadow>
+                                <Shadow Brush="{StaticResource InkColor}" Offset="0,3" Radius="0" Opacity="1" />
+                            </Border.Shadow>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding ShareRoomInviteCommand}" />
+                            </Border.GestureRecognizers>
+                            <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                <Path
+                                    WidthRequest="16"
+                                    HeightRequest="16"
+                                    Stroke="{StaticResource InkColor}"
+                                    StrokeThickness="2"
+                                    StrokeLineCap="Round"
+                                    StrokeLineJoin="Round"
+                                    VerticalOptions="Center"
+                                    Data="M8,11 V2 M4,6 L8,2 L12,6 M3,10 V14 H13 V10" />
+                                <Label
+                                    Text="Davet Et"
+                                    FontFamily="DMSansBold"
+                                    FontSize="13"
+                                    TextColor="{StaticResource InkColor}"
                                     VerticalOptions="Center" />
                             </HorizontalStackLayout>
                         </Border>

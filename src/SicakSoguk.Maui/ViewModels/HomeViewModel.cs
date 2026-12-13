@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SicakSoguk.Maui.Services;
+using SicakSoguk.Maui.Views;
 using SicakSoguk.Shared;
 using SicakSoguk.Shared.Contracts;
 
@@ -10,6 +11,7 @@ public partial class HomeViewModel : ObservableObject
 {
     private readonly ApiService _apiService;
     private readonly SessionState _session;
+    private readonly IRewardedAdService _rewardedAdService;
 
     [ObservableProperty]
     private string _displayName = "Fatih";
@@ -44,10 +46,16 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
-    public HomeViewModel(ApiService apiService, SessionState session)
+    public HomeViewModel(
+        ApiService apiService,
+        SessionState session,
+        IRewardedAdService? rewardedAdService = null)
     {
         _apiService = apiService;
         _session = session;
+        _rewardedAdService = rewardedAdService
+            ?? IPlatformApplication.Current?.Services.GetService<IRewardedAdService>()
+            ?? new RewardedAdService();
     }
 
     public RoomSettingsDto CurrentRoomSettings => new(
@@ -205,40 +213,46 @@ public partial class HomeViewModel : ObservableObject
         if (IsBusy)
             return;
 
-        try
-        {
-            IsBusy = true;
-            var matches = await _apiService.GetRecentMatchesAsync();
-            if (matches.Count == 0)
-            {
-                await Shell.Current.DisplayAlertAsync("Maç Geçmişi", "Henüz tamamlanmış maç kaydı bulunmuyor.", "Tamam");
-                return;
-            }
-
-            var lines = matches.Take(5).Select(m =>
-            {
-                var dateText = m.PlayedAtUtc?.ToLocalTime().ToString("dd.MM HH:mm") ?? "-";
-                return $"• Oda {m.RoomCode} — {m.WinnerLabel} ({dateText})";
-            });
-
-            await Shell.Current.DisplayAlertAsync("Son Maçlar", string.Join("\n", lines), "Kapat");
-        }
-        catch (Exception ex)
-        {
-            await Shell.Current.DisplayAlertAsync("Maç Geçmişi", $"Geçmiş alınamadı: {ex.Message}", "Tamam");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        await Shell.Current.Navigation.PushModalAsync(new RecentMatchesPage(_apiService));
     }
 
     [RelayCommand]
     private async Task OpenTicketsInfoAsync()
     {
-        await Shell.Current.DisplayAlertAsync(
-            "Günlük Biletler",
-            $"Kalan biletin: {TicketCount}. Her gün UTC 00:00'da ücretsiz biletlerin yenilenir.",
-            "Tamam");
+        if (IsBusy)
+            return;
+
+        var watchAd = await Shell.Current.DisplayAlertAsync(
+            "Günlük Bilet Cüzdanı",
+            $"Kalan biletin: {TicketCount}.\nHer gün UTC 00:00'da ücretsiz biletlerin yenilenir.\n\nHemen +2 Bilet kazanmak için ödüllü reklam izlemek ister misin?",
+            "Reklam İzle (+2 Bilet)",
+            "Kapat");
+
+        if (!watchAd)
+            return;
+
+        try
+        {
+            IsBusy = true;
+            var result = await _rewardedAdService.ShowRewardedTicketAdAsync();
+            if (result.Completed)
+            {
+                var wallet = await _apiService.ClaimAdRewardAsync(result.TicketsGranted);
+                TicketCount = wallet?.TicketsRemaining ?? (TicketCount + result.TicketsGranted);
+                await Shell.Current.DisplayAlertAsync("Bilet Kazanıldı!", result.Message, "Harika");
+            }
+            else
+            {
+                await Shell.Current.DisplayAlertAsync("Bilgi", result.Message, "Tamam");
+            }
+        }
+        catch (Exception ex)
+        {
+            await Shell.Current.DisplayAlertAsync("Hata", $"Reklam akışı tamamlanamadı: {ex.Message}", "Tamam");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 }
