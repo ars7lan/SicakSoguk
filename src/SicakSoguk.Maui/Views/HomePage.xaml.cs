@@ -1,4 +1,5 @@
 using System.Linq;
+using SicakSoguk.Maui.Services;
 using SicakSoguk.Maui.ViewModels;
 
 namespace SicakSoguk.Maui.Views;
@@ -18,6 +19,15 @@ public partial class HomePage : ContentPage
     {
         base.OnAppearing();
         await _viewModel.InitializeAsync();
+    }
+
+    private async void OnRecentMatchesClicked(object? sender, EventArgs e)
+    {
+        var apiService = IPlatformApplication.Current?.Services.GetService<ApiService>();
+        if (apiService is null)
+            return;
+
+        await Navigation.PushModalAsync(new RecentMatchesPage(apiService));
     }
 
     private void OnCodeEntryTextChanged(object? sender, TextChangedEventArgs e)
