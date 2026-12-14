@@ -38,6 +38,9 @@ public partial class LobbyViewModel : ObservableObject, IQueryAttributable
     private bool _isCodeCopied;
 
     [ObservableProperty]
+    private bool _isHost;
+
+    [ObservableProperty]
     private bool _canAddBot;
 
     [ObservableProperty]
@@ -192,9 +195,9 @@ public partial class LobbyViewModel : ObservableObject, IQueryAttributable
 
     private void RefreshDerivedFlags()
     {
-        var isHost = RoomSnapshot.Players.Any(p => p.UserId == CurrentUserId && p.IsHost);
-        CanAddBot = isHost && RoomSnapshot.Players.Count < 8;
-        CanStartGame = isHost && RoomSnapshot.Players.Count >= 2;
+        IsHost = RoomSnapshot.Players.Any(p => p.UserId == CurrentUserId && p.IsHost);
+        CanAddBot = IsHost && RoomSnapshot.Players.Count < GameConstants.MaxPlayers;
+        CanStartGame = IsHost && RoomSnapshot.Players.Count >= 2;
     }
 
     [RelayCommand]
@@ -251,9 +254,28 @@ public partial class LobbyViewModel : ObservableObject, IQueryAttributable
     }
 
     [RelayCommand]
-    private void RemovePlayer(PlayerLobbyDto player)
+    private async Task RemovePlayerAsync(PlayerLobbyDto? player)
     {
-        StatusMessage = $"{player.DisplayName} çıkarılamadı: sunucu desteği yakında eklenecek.";
+        if (player is null || IsBusy || !IsHost || player.IsHost || player.UserId == CurrentUserId)
+            return;
+
+        try
+        {
+            IsBusy = true;
+            StatusMessage = null;
+            var updated = await _hubClient.RemovePlayerAsync(RoomSnapshot.RoomCode, player.UserId);
+            RoomSnapshot = updated;
+            RefreshDerivedFlags();
+            GameFeedbackService.TapNode();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     [RelayCommand]

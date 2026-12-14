@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -72,11 +73,26 @@ builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
     ConnectionMultiplexer.Connect(redisConnection));
 builder.Services.AddSingleton<RateLimiterService>();
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("strict-api", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
+
 var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapGet("/health", () => Results.Ok(new
 {
@@ -190,7 +206,7 @@ app.MapPost("/api/wallet/ad-reward", async (
 
     var wallet = await walletService.GrantAdRewardAsync(userId, ticketsGranted, ct);
     return Results.Ok(wallet);
-}).RequireAuthorization();
+}).RequireAuthorization().RequireRateLimiting("strict-api");
 
 // 4. Harita Ağacını Seçilen Dilde Getir
 app.MapGet("/api/maps/{difficulty}", (

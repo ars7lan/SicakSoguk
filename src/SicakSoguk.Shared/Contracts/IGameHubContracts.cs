@@ -24,6 +24,7 @@ public interface IGameServer
     Task<RoomSnapshotDto> CreateRoomAsync(RoomSettingsDto settings);
     Task<RoomSnapshotDto> JoinRoomAsync(string roomCode);
     Task<RoomSnapshotDto> AddBotAsync(string roomCode);
+    Task<RoomSnapshotDto> RemovePlayerAsync(string roomCode, string targetUserId);
 
     Task StartGameAsync(string roomCode);
     Task LockMoveAsync(string roomCode, string leafNodeId);

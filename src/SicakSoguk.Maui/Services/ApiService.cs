@@ -14,6 +14,7 @@ public sealed class ApiService
 {
     private const string DeviceIdKey = "sicaksoguk_device_id";
     private const string DisplayNameKey = "sicaksoguk_display_name";
+    private const string CustomApiUrlKey = "sicaksoguk_api_url";
 
     private sealed record RecentMatchDto(
         string? RoomCode,
@@ -31,9 +32,22 @@ public sealed class ApiService
     public ApiService(SessionState session)
     {
         _session = session;
-        BaseUrl = DeviceInfo.Platform == DevicePlatform.Android
-            ? "http://10.0.2.2:5170"
-            : "http://127.0.0.1:5170";
+
+        var overrideUrl = Preferences.Default.Get(CustomApiUrlKey, string.Empty);
+        if (!string.IsNullOrWhiteSpace(overrideUrl))
+        {
+            BaseUrl = overrideUrl.TrimEnd('/');
+        }
+        else
+        {
+#if DEBUG
+            BaseUrl = DeviceInfo.Platform == DevicePlatform.Android
+                ? "http://10.0.2.2:5170"
+                : "http://127.0.0.1:5170";
+#else
+            BaseUrl = "https://api.sicaksoguk.app";
+#endif
+        }
 
         _httpClient = new HttpClient
         {

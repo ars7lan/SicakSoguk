@@ -12,6 +12,8 @@ public partial class RoundRevealViewModel : ObservableObject, IQueryAttributable
 
     private readonly GameHubClient _hubClient;
     private readonly SessionState _session;
+    private readonly ApiService _apiService;
+    private readonly IRewardedAdService _rewardedAdService;
 
     private readonly List<MapNodeDto> _mapNodes = new();
     private IDispatcherTimer? _progressTimer;
@@ -54,12 +56,35 @@ public partial class RoundRevealViewModel : ObservableObject, IQueryAttributable
     private string _secretLeafName = string.Empty;
 
     [ObservableProperty]
+    private bool _hasSecretLeaf;
+
+    [ObservableProperty]
+    private string _endBannerTitle = "Tam İsabet! Hedef Bulundu!";
+
+    [ObservableProperty]
+    private bool _showEndBanner;
+
+    [ObservableProperty]
     private bool _isGameFinished;
 
-    public RoundRevealViewModel(GameHubClient hubClient, SessionState session)
+    [ObservableProperty]
+    private bool _isBusy;
+
+    public RoundRevealViewModel(
+        GameHubClient hubClient,
+        SessionState session,
+        ApiService? apiService = null,
+        IRewardedAdService? rewardedAdService = null)
     {
         _hubClient = hubClient;
         _session = session;
+        _apiService = apiService
+            ?? IPlatformApplication.Current?.Services.GetService<ApiService>()
+            ?? new ApiService(session);
+        _rewardedAdService = rewardedAdService
+            ?? IPlatformApplication.Current?.Services.GetService<IRewardedAdService>()
+            ?? new RewardedAdService();
+
         CurrentUserId = session.UserIdString;
     }
 
@@ -97,7 +122,7 @@ public partial class RoundRevealViewModel : ObservableObject, IQueryAttributable
         IsGameFinished = finishedFlag || RoundReveal.TargetFound || RoundReveal.RoundNumber >= RoomSnapshot.TotalRounds;
 
         UpdateSecretLeafDisplayName();
-        UpdateNextActionLabel();
+        UpdateBannerAndActionState();
     }
 
     public async Task InitializeAsync()
@@ -220,7 +245,7 @@ public partial class RoundRevealViewModel : ObservableObject, IQueryAttributable
             _secretLeafId = secretLeafId;
             IsGameFinished = true;
             UpdateSecretLeafDisplayName();
-            UpdateNextActionLabel();
+            UpdateBannerAndActionState();
         });
     }
 
@@ -268,22 +293,28 @@ public partial class RoundRevealViewModel : ObservableObject, IQueryAttributable
         if (string.IsNullOrWhiteSpace(_secretLeafId))
         {
             SecretLeafName = string.Empty;
+            HasSecretLeaf = false;
             return;
         }
 
         var match = _mapNodes.FirstOrDefault(n => n.Id == _secretLeafId);
         SecretLeafName = match?.DisplayName ?? _secretLeafId;
+        HasSecretLeaf = !string.IsNullOrWhiteSpace(SecretLeafName);
     }
 
-    private void UpdateNextActionLabel()
+    private void UpdateBannerAndActionState()
     {
+        ShowEndBanner = IsGameFinished || RoundReveal.TargetFound;
+        EndBannerTitle = RoundReveal.TargetFound
+            ? "Tam İsabet! Hedef Bulundu!"
+            : "Oyun Bitti! Turlar Tamamlandı";
         NextActionText = IsGameFinished ? "Ana Ekrana Dön" : "Sonraki Tur";
     }
 
     [RelayCommand]
     private async Task ProceedToNextAsync()
     {
-        if (_isNavigating)
+        if (_isNavigating || IsBusy)
             return;
 
         if (IsGameFinished)
@@ -306,6 +337,82 @@ public partial class RoundRevealViewModel : ObservableObject, IQueryAttributable
             {
                 // Sunucu tur geçişi bekleniyor
             }
+        }
+    }
+
+    [RelayCommand]
+    private async Task PlayAgainAsync()
+    {
+        if (_isNavigating || IsBusy)
+            return;
+
+        try
+        {
+            IsBusy = true;
+
+            var wallet = await _apiService.RefreshWalletAsync() ?? _session.Wallet;
+            var tickets = wallet?.TicketsRemaining ?? 0;
+
+            if (tickets <= 0)
+            {
+                var watchAd = await Shell.Current.DisplayAlertAsync(
+                    "Bilet Yetersiz",
+                    "Yeni oda kurmak için biletin kalmadı. Ödüllü reklam izleyerek hemen +2 Bilet kazanmak ister misin?",
+                    "Reklam İzle (+2 Bilet)",
+                    "Vazgeç");
+
+                if (!watchAd)
+                    return;
+
+                var adResult = await _rewardedAdService.ShowRewardedTicketAdAsync();
+                if (!adResult.Completed)
+                {
+                    await Shell.Current.DisplayAlertAsync("Bilgi", adResult.Message, "Tamam");
+                    return;
+                }
+
+                var updatedWallet = await _apiService.ClaimAdRewardAsync(adResult.TicketsGranted);
+                tickets = updatedWallet?.TicketsRemaining ?? adResult.TicketsGranted;
+            }
+
+            var newSnapshot = await _apiService.CreateRoomAsync(RoomSnapshot.Settings);
+            if (newSnapshot is null)
+            {
+                await Shell.Current.DisplayAlertAsync("Hata", "Yeni oda oluşturulamadı.", "Tamam");
+                return;
+            }
+
+            var userId = !string.IsNullOrWhiteSpace(_session.UserIdString)
+                ? _session.UserIdString
+                : (newSnapshot.Players.FirstOrDefault()?.UserId ?? CurrentUserId);
+
+            _isNavigating = true;
+            Cleanup();
+            await _hubClient.DisconnectAsync();
+
+            var navParams = new Dictionary<string, object>
+            {
+                ["RoomSnapshot"] = newSnapshot,
+                ["CurrentUserId"] = userId,
+                ["TicketCount"] = tickets
+            };
+
+            try
+            {
+                await Shell.Current.GoToAsync("//HomePage/LobbyPage", navParams);
+            }
+            catch
+            {
+                await Shell.Current.GoToAsync("LobbyPage", navParams);
+            }
+        }
+        catch (Exception ex)
+        {
+            await Shell.Current.DisplayAlertAsync("Tekrar Oyna", ex.Message, "Tamam");
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 }

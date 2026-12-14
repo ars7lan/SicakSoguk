@@ -59,6 +59,12 @@ public sealed class RoomManagerService
         return await room.AddPlayerAsync(userId, displayName);
     }
 
+    public async Task<RoomSnapshotDto> RemovePlayerFromRoomAsync(string roomCode, string requesterUserId, string targetUserId)
+    {
+        var room = GetRoomOrThrow(roomCode);
+        return await room.RemovePlayerAsync(requesterUserId, targetUserId);
+    }
+
     public async Task<RoomSnapshotDto> AddBotToRoomAsync(string roomCode, string requesterUserId)
     {
         var room = GetRoomOrThrow(roomCode);

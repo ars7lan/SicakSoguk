@@ -122,6 +122,13 @@ public partial class HomeViewModel : ObservableObject
         if (IsBusy)
             return;
 
+        if (TicketCount <= 0)
+        {
+            await OpenTicketsInfoAsync();
+            if (TicketCount <= 0)
+                return;
+        }
+
         try
         {
             IsBusy = true;

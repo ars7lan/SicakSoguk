@@ -105,6 +105,35 @@ public sealed class GameRoomInstance : IAsyncDisposable
         }
     }
 
+    public async Task<RoomSnapshotDto> RemovePlayerAsync(string requesterUserId, string targetUserId)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            if (State != RoomState.WaitingInLobby)
+                throw new InvalidOperationException("Maç başladıktan sonra lobiden oyuncu çıkarılamaz.");
+
+            if (!_players.TryGetValue(requesterUserId, out var requester) || !requester.IsHost)
+                throw new UnauthorizedAccessException("Oyuncu veya botu yalnızca oda kurucusu çıkarabilir.");
+
+            if (requesterUserId == targetUserId)
+                throw new InvalidOperationException("Oda kurucusu kendisini çıkaramaz.");
+
+            if (!_players.Remove(targetUserId))
+                throw new KeyNotFoundException("Çıkarılmak istenen oyuncu odada bulunamadı.");
+
+            var snapshot = BuildSnapshotInternal();
+            if (OnRoomUpdated is not null)
+                await OnRoomUpdated(RoomCode, snapshot);
+
+            return snapshot;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
     public async Task<RoomSnapshotDto> AddBotAsync(string requesterUserId)
     {
         await _lock.WaitAsync();

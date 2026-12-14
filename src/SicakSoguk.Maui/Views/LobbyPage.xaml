@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage
     x:Class="SicakSoguk.Maui.Views.LobbyPage"
+    x:Name="LobbyRoot"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:converters="clr-namespace:SicakSoguk.Maui.Converters"
@@ -197,7 +198,7 @@
                                         <Shadow Brush="{StaticResource InkColor}" Offset="0,3" Radius="0" Opacity="1" />
                                     </Border.Shadow>
                                     <VerticalStackLayout Spacing="8">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                                             <!-- Avatar Initial -->
                                             <Border
                                                 Grid.Column="0"
@@ -242,22 +243,50 @@
                                                 </HorizontalStackLayout>
                                             </Border>
 
-                                            <!-- Bot Badge -->
-                                            <Border
+                                            <!-- Bot Badge + Kick Button -->
+                                            <HorizontalStackLayout
                                                 Grid.Column="2"
-                                                IsVisible="{Binding IsBot}"
-                                                BackgroundColor="{StaticResource CobaltTintColor}"
-                                                Stroke="{StaticResource InkColor}"
-                                                StrokeThickness="1.5"
-                                                StrokeShape="RoundRectangle 8"
-                                                Padding="6,3"
+                                                Spacing="4"
+                                                IsVisible="{Binding IsHost, Converter={StaticResource InverseBoolConverter}}"
                                                 VerticalOptions="Center">
-                                                <Label
-                                                    Text="BOT"
-                                                    FontFamily="DMSansBold"
-                                                    FontSize="11"
-                                                    TextColor="{StaticResource CobaltColor}" />
-                                            </Border>
+                                                <Border
+                                                    IsVisible="{Binding IsBot}"
+                                                    BackgroundColor="{StaticResource CobaltTintColor}"
+                                                    Stroke="{StaticResource InkColor}"
+                                                    StrokeThickness="1.5"
+                                                    StrokeShape="RoundRectangle 8"
+                                                    Padding="6,3"
+                                                    VerticalOptions="Center">
+                                                    <Label
+                                                        Text="BOT"
+                                                        FontFamily="DMSansBold"
+                                                        FontSize="11"
+                                                        TextColor="{StaticResource CobaltColor}" />
+                                                </Border>
+
+                                                <Border
+                                                    IsVisible="{Binding BindingContext.IsHost, Source={x:Reference LobbyRoot}, x:DataType={x:Null}}"
+                                                    BackgroundColor="{StaticResource SubtleSurfaceColor}"
+                                                    Stroke="{StaticResource InkColor}"
+                                                    StrokeThickness="1.5"
+                                                    StrokeShape="RoundRectangle 8"
+                                                    WidthRequest="24"
+                                                    HeightRequest="24"
+                                                    VerticalOptions="Center">
+                                                    <Border.GestureRecognizers>
+                                                        <TapGestureRecognizer
+                                                            Command="{Binding BindingContext.RemovePlayerCommand, Source={x:Reference LobbyRoot}, x:DataType={x:Null}}"
+                                                            CommandParameter="{Binding .}" />
+                                                    </Border.GestureRecognizers>
+                                                    <Label
+                                                        Text="×"
+                                                        FontFamily="NunitoExtraBold"
+                                                        FontSize="14"
+                                                        TextColor="{StaticResource CoralColor}"
+                                                        HorizontalOptions="Center"
+                                                        VerticalOptions="Center" />
+                                                </Border>
+                                            </HorizontalStackLayout>
                                         </Grid>
 
                                         <Grid ColumnDefinitions="*,Auto">
@@ -392,12 +421,21 @@
         </ScrollView>
 
         <!-- Bottom Primary Action: Oyunu Başlat (1 Bilet) -->
-        <Button
-            Grid.Row="2"
-            Text="Oyunu Başlat (1 Bilet)"
-            Style="{StaticResource CoralButtonStyle}"
-            IsEnabled="{Binding CanStartGame}"
-            Command="{Binding StartGameCommand}" />
+        <VerticalStackLayout Grid.Row="2" Spacing="8">
+            <Label
+                Text="{Binding StatusMessage}"
+                LineBreakMode="WordWrap"
+                FontFamily="DMSansBold"
+                FontSize="13"
+                TextColor="{StaticResource CoralColor}"
+                HorizontalTextAlignment="Center" />
+
+            <Button
+                Text="Oyunu Başlat (1 Bilet)"
+                Style="{StaticResource CoralButtonStyle}"
+                IsEnabled="{Binding CanStartGame}"
+                Command="{Binding StartGameCommand}" />
+        </VerticalStackLayout>
 
     </Grid>
 </ContentPage>

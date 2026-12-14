@@ -18,6 +18,7 @@
             <converters:TemperatureToTextColorConverter x:Key="TemperatureToTextColorConverter" />
             <converters:TemperatureToLabelConverter x:Key="TemperatureToLabelConverter" />
             <converters:IsRivalMaskedMultiConverter x:Key="IsRivalMaskedMultiConverter" />
+            <converters:InverseBoolConverter x:Key="InverseBoolConverter" />
         </ResourceDictionary>
     </ContentPage.Resources>
 
@@ -63,10 +64,10 @@
             </Border>
         </VerticalStackLayout>
 
-        <!-- Row 1: Target Found Victory Banner -->
+        <!-- Row 1: End of Round / Game Finished Banner + Secret Target -->
         <Border
             Grid.Row="1"
-            IsVisible="{Binding RoundReveal.TargetFound}"
+            IsVisible="{Binding ShowEndBanner}"
             BackgroundColor="{StaticResource GreenTintColor}"
             Stroke="{StaticResource InkColor}"
             StrokeThickness="2"
@@ -75,22 +76,39 @@
             <Border.Shadow>
                 <Shadow Brush="{StaticResource InkColor}" Offset="0,3" Radius="0" Opacity="1" />
             </Border.Shadow>
-            <HorizontalStackLayout Spacing="10" HorizontalOptions="Center">
-                <Path
-                    WidthRequest="20"
-                    HeightRequest="20"
-                    Fill="{StaticResource TempExactColor}"
+            <VerticalStackLayout Spacing="6" HorizontalOptions="Center">
+                <HorizontalStackLayout Spacing="10" HorizontalOptions="Center">
+                    <Path
+                        WidthRequest="20"
+                        HeightRequest="20"
+                        Fill="{StaticResource TempExactColor}"
+                        Stroke="{StaticResource InkColor}"
+                        StrokeThickness="2"
+                        VerticalOptions="Center"
+                        Data="M10,2 A8,8 0 1,0 18,10 A8,8 0 1,0 10,2 Z" />
+                    <Label
+                        Text="{Binding EndBannerTitle}"
+                        FontFamily="NunitoExtraBold"
+                        FontSize="17"
+                        TextColor="{StaticResource SuccessInkColor}"
+                        VerticalOptions="Center" />
+                </HorizontalStackLayout>
+
+                <Border
+                    IsVisible="{Binding HasSecretLeaf}"
+                    BackgroundColor="{StaticResource CardSurfaceColor}"
                     Stroke="{StaticResource InkColor}"
-                    StrokeThickness="2"
-                    VerticalOptions="Center"
-                    Data="M10,2 A8,8 0 1,0 18,10 A8,8 0 1,0 10,2 Z" />
-                <Label
-                    Text="Tam İsabet! Hedef Bulundu!"
-                    FontFamily="NunitoExtraBold"
-                    FontSize="17"
-                    TextColor="{StaticResource SuccessInkColor}"
-                    VerticalOptions="Center" />
-            </HorizontalStackLayout>
+                    StrokeThickness="1.5"
+                    StrokeShape="RoundRectangle 10"
+                    Padding="10,4"
+                    HorizontalOptions="Center">
+                    <Label
+                        Text="{Binding SecretLeafName, StringFormat='Gizli Hedef: {0}'}"
+                        FontFamily="DMSansBold"
+                        FontSize="13"
+                        TextColor="{StaticResource InkColor}" />
+                </Border>
+            </VerticalStackLayout>
         </Border>
 
         <!-- Row 2: Asymmetric Bluff Cards CollectionView -->
@@ -242,12 +260,30 @@
             </CollectionView.ItemTemplate>
         </CollectionView>
 
-        <!-- Row 3: Proceed Action -->
-        <Button
-            Grid.Row="3"
-            Text="{Binding NextActionText}"
-            Style="{StaticResource CoralButtonStyle}"
-            Command="{Binding ProceedToNextCommand}" />
+        <!-- Row 3: Proceed Action (Mid-game) OR Home + Rematch Actions (Game Finished) -->
+        <Grid Grid.Row="3">
+            <Button
+                IsVisible="{Binding IsGameFinished, Converter={StaticResource InverseBoolConverter}}"
+                Text="{Binding NextActionText}"
+                Style="{StaticResource CoralButtonStyle}"
+                Command="{Binding ProceedToNextCommand}" />
+
+            <Grid
+                IsVisible="{Binding IsGameFinished}"
+                ColumnDefinitions="*,*"
+                ColumnSpacing="10">
+                <Button
+                    Grid.Column="0"
+                    Text="Ana Ekrana Dön"
+                    Style="{StaticResource InkButtonStyle}"
+                    Command="{Binding ProceedToNextCommand}" />
+                <Button
+                    Grid.Column="1"
+                    Text="Tekrar Oyna"
+                    Style="{StaticResource CoralButtonStyle}"
+                    Command="{Binding PlayAgainCommand}" />
+            </Grid>
+        </Grid>
 
     </Grid>
 </ContentPage>

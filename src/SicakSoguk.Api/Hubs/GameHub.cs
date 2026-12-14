@@ -54,6 +54,22 @@ public sealed class GameHub : Hub<IGameClient>, IGameServer
         }
     }
 
+    public async Task<RoomSnapshotDto> RemovePlayerAsync(string roomCode, string targetUserId)
+    {
+        try
+        {
+            var (userId, _) = GetCurrentUserOrThrow();
+            await _rateLimiter.EnsureAllowedAsync($"rl:remove_player:{userId}", maxRequests: 10, windowSeconds: 30);
+
+            return await _roomManager.RemovePlayerFromRoomAsync(roomCode, userId, targetUserId);
+        }
+        catch (Exception ex)
+        {
+            await NotifyAndThrowAsync("REMOVE_PLAYER_FAILED", ex);
+            throw;
+        }
+    }
+
     public async Task<RoomSnapshotDto> AddBotAsync(string roomCode)
     {
         try

@@ -68,6 +68,13 @@ public sealed class GameHubClient : IAsyncDisposable
         }
     }
 
+    public async Task<RoomSnapshotDto> RemovePlayerAsync(string roomCode, string targetUserId, CancellationToken ct = default)
+    {
+        _activeRoomCode = roomCode;
+        await EnsureConnectedAsync(ct);
+        return await _connection!.InvokeAsync<RoomSnapshotDto>(nameof(IGameServer.RemovePlayerAsync), roomCode, targetUserId, ct);
+    }
+
     public async Task<RoomSnapshotDto> AddBotAsync(string roomCode, CancellationToken ct = default)
     {
         _activeRoomCode = roomCode;
