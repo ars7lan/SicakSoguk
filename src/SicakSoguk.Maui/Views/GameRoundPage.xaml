@@ -214,7 +214,10 @@
                                         FontFamily="DMSansBold"
                                         FontSize="13"
                                         TextColor="{StaticResource InkColor}"
-                                        VerticalOptions="Center"/>
+                                        VerticalOptions="Center"
+                                        MaxLines="1"
+                                        LineBreakMode="TailTruncation"
+                                        MaximumWidthRequest="160"/>
                                 </Border>
                             </HorizontalStackLayout>
                         </DataTemplate>
@@ -312,7 +315,9 @@
                                         Text="{Binding DisplayName}"
                                         FontFamily="DMSansBold"
                                         FontSize="16"
-                                        TextColor="{StaticResource InkColor}"/>
+                                        TextColor="{StaticResource InkColor}"
+                                        MaxLines="2"
+                                        LineBreakMode="TailTruncation"/>
                                     <Label
                                         IsVisible="{Binding IsLeaf, Converter={StaticResource InverseBoolConverter}}"
                                         Text="Alt bölgeleri aç"

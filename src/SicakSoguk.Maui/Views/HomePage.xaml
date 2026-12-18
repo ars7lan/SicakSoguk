@@ -30,11 +30,11 @@
 
             <!-- Top Native Bar -->
             <Grid ColumnDefinitions="*,Auto"
-                    ColumnSpacing="8">
+                  ColumnSpacing="8">
                 <!-- Left Profile Avatar + Name -->
                 <HorizontalStackLayout Grid.Column="0"
-                        Spacing="8"
-                        VerticalOptions="Center">
+                                       Spacing="8"
+                                       VerticalOptions="Center">
                     <Border
                         WidthRequest="40"
                         HeightRequest="40"
@@ -64,14 +64,14 @@
 
                 <!-- Right Ticket Pill + History Button -->
                 <HorizontalStackLayout Grid.Column="1"
-                        Spacing="8"
-                        VerticalOptions="Center">
+                                       Spacing="8"
+                                       VerticalOptions="Center">
                     <Border Style="{StaticResource SecondaryPillStyle}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding OpenTicketsInfoCommand}"/>
                         </Border.GestureRecognizers>
                         <HorizontalStackLayout Spacing="4"
-                                VerticalOptions="Center">
+                                               VerticalOptions="Center">
                             <Path
                                 WidthRequest="16"
                                 HeightRequest="14"
@@ -112,8 +112,8 @@
                 Spacing="8"
                 Margin="0,4,0,0">
                 <Grid WidthRequest="36"
-                        HeightRequest="36"
-                        VerticalOptions="Center">
+                      HeightRequest="36"
+                      VerticalOptions="Center">
                     <!-- Left Cobalt Half -->
                     <Path
                         Fill="{StaticResource CobaltColor}"
@@ -149,16 +149,19 @@
             <Border Style="{StaticResource TactileCardStyle}">
                 <VerticalStackLayout Spacing="16">
                     <Label Text="Yeni Oda Kur"
-                            Style="{StaticResource HeadlineMediumStyle}"/>
+                           Style="{StaticResource HeadlineMediumStyle}"/>
 
                     <!-- Harita Boyutu -->
                     <VerticalStackLayout Spacing="4">
                         <Label Text="Harita Boyutu"
-                                Style="{StaticResource LabelMediumBoldStyle}"/>
+                               Style="{StaticResource LabelMediumBoldStyle}"/>
                         <Border Style="{StaticResource TactileSubtleContainerStyle}">
                             <Grid ColumnDefinitions="*,*,*"
-                                    ColumnSpacing="4">
+                                  RowDefinitions="Auto,Auto"
+                                  ColumnSpacing="4"
+                                  RowSpacing="4">
                                 <Button
+                                    Grid.Row="0"
                                     Grid.Column="0"
                                     Text="Kolay"
                                     Style="{StaticResource SegmentedTabButtonStyle}"
@@ -167,6 +170,7 @@
                                     Command="{Binding SelectDifficultyCommand}"
                                     CommandParameter="{x:Static shared:Difficulty.Easy}"/>
                                 <Button
+                                    Grid.Row="0"
                                     Grid.Column="1"
                                     Text="Orta"
                                     Style="{StaticResource SegmentedTabButtonStyle}"
@@ -175,6 +179,7 @@
                                     Command="{Binding SelectDifficultyCommand}"
                                     CommandParameter="{x:Static shared:Difficulty.Medium}"/>
                                 <Button
+                                    Grid.Row="0"
                                     Grid.Column="2"
                                     Text="Zor (7 Adım)"
                                     Style="{StaticResource SegmentedTabButtonStyle}"
@@ -182,17 +187,28 @@
                                     TextColor="{Binding SelectedDifficulty, Converter={StaticResource SegmentedMatchTextColorConverter}, ConverterParameter=Hard}"
                                     Command="{Binding SelectDifficultyCommand}"
                                     CommandParameter="{x:Static shared:Difficulty.Hard}"/>
+                                <Button
+                                    Grid.Row="1"
+                                    Grid.Column="0"
+                                    Grid.ColumnSpan="3"
+                                    Text="Samsun (Atakum · İlkadım · Canik)"
+                                    Style="{StaticResource SegmentedTabButtonStyle}"
+                                    BackgroundColor="{Binding SelectedDifficulty, Converter={StaticResource SegmentedMatchBackgroundConverter}, ConverterParameter=ExtraHard}"
+                                    TextColor="{Binding SelectedDifficulty, Converter={StaticResource SegmentedMatchTextColorConverter}, ConverterParameter=ExtraHard}"
+                                    Command="{Binding SelectDifficultyCommand}"
+                                    CommandParameter="{x:Static shared:Difficulty.ExtraHard}"/>
                             </Grid>
+
                         </Border>
                     </VerticalStackLayout>
 
                     <!-- Tur Süresi -->
                     <VerticalStackLayout Spacing="4">
                         <Label Text="Tur Süresi"
-                                Style="{StaticResource LabelMediumBoldStyle}"/>
+                               Style="{StaticResource LabelMediumBoldStyle}"/>
                         <Border Style="{StaticResource TactileSubtleContainerStyle}">
                             <Grid ColumnDefinitions="*,*,*"
-                                    ColumnSpacing="4">
+                                  ColumnSpacing="4">
                                 <Button
                                     Grid.Column="0"
                                     Text="10 sn"
@@ -232,11 +248,11 @@
 
                     <!-- Blöf Modu Row -->
                     <Grid ColumnDefinitions="*,Auto"
-                            ColumnSpacing="12"
-                            Padding="0,4">
+                          ColumnSpacing="12"
+                          Padding="0,4">
                         <VerticalStackLayout Grid.Column="0"
-                                VerticalOptions="Center"
-                                Spacing="2">
+                                             VerticalOptions="Center"
+                                             Spacing="2">
                             <Label
                                 Text="Blöf Modu"
                                 FontFamily="DMSansBold"
@@ -284,21 +300,23 @@
             <Border Style="{StaticResource TactileCardStyle}">
                 <VerticalStackLayout Spacing="12">
                     <Label Text="Odaya Katıl"
-                            Style="{StaticResource TitleMediumStyle}"/>
+                           Style="{StaticResource TitleMediumStyle}"/>
 
                     <Grid ColumnDefinitions="*,Auto"
-                            ColumnSpacing="8">
+                          ColumnSpacing="8">
                         <Grid Grid.Column="0"
-                                ColumnDefinitions="*,*,*,*"
-                                ColumnSpacing="8">
+                              ColumnDefinitions="*,*,*,*"
+                              ColumnSpacing="8">
                             <Border Grid.Column="0"
-                                    Style="{StaticResource RoomCodeCellBorderStyle}">
+                                    Style="{StaticResource RoomCodeCellBorderStyle}"
+                                    BackgroundColor="{StaticResource CardSurfaceColor}">
                                 <Entry
                                     x:Name="CodeEntry1"
                                     Text="{Binding CodeChar1}"
                                     MaxLength="1"
                                     FontFamily="NunitoExtraBold"
                                     FontSize="20"
+                                    BackgroundColor="{StaticResource CardSurfaceColor}"
                                     TextColor="{StaticResource InkColor}"
                                     HorizontalTextAlignment="Center"
                                     VerticalTextAlignment="Center"
@@ -306,13 +324,15 @@
                                     TextChanged="OnCodeEntryTextChanged"/>
                             </Border>
                             <Border Grid.Column="1"
-                                    Style="{StaticResource RoomCodeCellBorderStyle}">
+                                    Style="{StaticResource RoomCodeCellBorderStyle}"
+                                    BackgroundColor="{StaticResource CardSurfaceColor}">
                                 <Entry
                                     x:Name="CodeEntry2"
                                     Text="{Binding CodeChar2}"
                                     MaxLength="1"
                                     FontFamily="NunitoExtraBold"
                                     FontSize="20"
+                                    BackgroundColor="{StaticResource CardSurfaceColor}"
                                     TextColor="{StaticResource InkColor}"
                                     HorizontalTextAlignment="Center"
                                     VerticalTextAlignment="Center"
@@ -320,13 +340,15 @@
                                     TextChanged="OnCodeEntryTextChanged"/>
                             </Border>
                             <Border Grid.Column="2"
-                                    Style="{StaticResource RoomCodeCellBorderStyle}">
+                                    Style="{StaticResource RoomCodeCellBorderStyle}"
+                                    BackgroundColor="{StaticResource CardSurfaceColor}">
                                 <Entry
                                     x:Name="CodeEntry3"
                                     Text="{Binding CodeChar3}"
                                     MaxLength="1"
                                     FontFamily="NunitoExtraBold"
                                     FontSize="20"
+                                    BackgroundColor="{StaticResource CardSurfaceColor}"
                                     TextColor="{StaticResource InkColor}"
                                     HorizontalTextAlignment="Center"
                                     VerticalTextAlignment="Center"
@@ -334,13 +356,15 @@
                                     TextChanged="OnCodeEntryTextChanged"/>
                             </Border>
                             <Border Grid.Column="3"
-                                    Style="{StaticResource RoomCodeCellBorderStyle}">
+                                    Style="{StaticResource RoomCodeCellBorderStyle}"
+                                    BackgroundColor="{StaticResource CardSurfaceColor}">
                                 <Entry
                                     x:Name="CodeEntry4"
                                     Text="{Binding CodeChar4}"
                                     MaxLength="1"
                                     FontFamily="NunitoExtraBold"
                                     FontSize="20"
+                                    BackgroundColor="{StaticResource CardSurfaceColor}"
                                     TextColor="{StaticResource InkColor}"
                                     HorizontalTextAlignment="Center"
                                     VerticalTextAlignment="Center"

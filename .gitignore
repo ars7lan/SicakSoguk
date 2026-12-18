@@ -8,3 +8,7 @@ appsettings.Development.json
 *.aab
 *.ipa
 TestResults/
+
+tools/map_pipeline/raw/
+.DS_Store
+.vscode/settings.json

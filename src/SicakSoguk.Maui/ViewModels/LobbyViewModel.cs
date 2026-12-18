@@ -223,6 +223,7 @@ public partial class LobbyViewModel : ObservableObject, IQueryAttributable
             "Easy" => "Kolay",
             "Medium" => "Orta",
             "Hard" => "Zor",
+            "ExtraHard" => "Samsun",
             _ => null
         };
 

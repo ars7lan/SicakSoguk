@@ -101,7 +101,13 @@ public sealed class WalletAndConcurrencyTests
         await room.AddPlayerAsync("user-2", "Ahmet");
         await room.StartGameAsync("user-1");
 
-        var leaves = catalog.GetAllLeafNodes(Difficulty.Easy);
+        var secretId = (string?)room.GetType()
+            .GetField("_secretLeafId", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+            ?.GetValue(room);
+        Assert.False(string.IsNullOrWhiteSpace(secretId));
+        var leaves = catalog.GetAllLeafNodes(Difficulty.Easy)
+            .Where(l => l.Id != secretId)
+            .ToList();
         string leaf1 = leaves[0].Id;
         string leaf2 = leaves[^1].Id;
 

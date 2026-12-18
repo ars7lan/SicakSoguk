@@ -21,6 +21,7 @@ public sealed class LcaAndBotEngineTests
     [InlineData(Difficulty.Easy, 4)]
     [InlineData(Difficulty.Medium, 5)]
     [InlineData(Difficulty.Hard, 7)]
+    [InlineData(Difficulty.ExtraHard, 7)]
     public void MapCatalog_ShouldLoadAllDifficulties_WithExpectedMaxDepth(Difficulty difficulty, int expectedDepth)
     {
         int actualDepth = _catalog.GetMaxDepth(difficulty);

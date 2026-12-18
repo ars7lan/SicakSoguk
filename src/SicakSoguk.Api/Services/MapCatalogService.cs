@@ -28,6 +28,7 @@ public sealed class MapCatalogService
         LoadAndIndexMap(Difficulty.Easy, "easy_map.json");
         LoadAndIndexMap(Difficulty.Medium, "medium_map.json");
         LoadAndIndexMap(Difficulty.Hard, "hard_map.json");
+        LoadAndIndexMap(Difficulty.ExtraHard, Path.Combine("Packs", "samsun_map.json"));
     }
 
     private void LoadLocales()
@@ -44,6 +45,31 @@ public sealed class MapCatalogService
                 ?? throw new InvalidOperationException($"Dil dosyası okunamadı: {filePath}");
 
             _locales[localeCode] = dict;
+        }
+
+        var packsDir = Path.Combine(localesDir, "Packs");
+        if (Directory.Exists(packsDir))
+        {
+            foreach (var filePath in Directory.GetFiles(packsDir, "*.json"))
+            {
+                string name = Path.GetFileNameWithoutExtension(filePath);
+                int sep = name.LastIndexOf('_');
+                if (sep < 0) continue;
+
+                string localeCode = name[(sep + 1)..];
+                if (!_locales.TryGetValue(localeCode, out var target))
+                {
+                    target = new Dictionary<string, string>();
+                    _locales[localeCode] = target;
+                }
+
+                string json = File.ReadAllText(filePath);
+                var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(json)
+                    ?? throw new InvalidOperationException($"Paket dil dosyası okunamadı: {filePath}");
+
+                foreach (var (k, v) in dict)
+                    target[k] = v;
+            }
         }
     }
 

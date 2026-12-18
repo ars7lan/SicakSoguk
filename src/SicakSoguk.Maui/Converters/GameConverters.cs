@@ -45,6 +45,7 @@ public sealed class DifficultyToLabelConverter : IValueConverter
             Difficulty.Easy => "Kolay",
             Difficulty.Medium => "Orta",
             Difficulty.Hard => "Zor (7 Adım)",
+            Difficulty.ExtraHard => "Samsun",
             _ => "Orta"
         };
     }
