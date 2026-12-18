@@ -1,0 +1,16 @@
+**/.git
+**/.gitignore
+**/.vs
+**/.vscode
+**/bin
+**/obj
+**/TestResults
+src/SicakSoguk.Maui
+tests
+tools
+README.md
+*.md
+*.user
+*.suo
+.env
+.env.*

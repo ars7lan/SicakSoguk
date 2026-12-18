@@ -1,16 +1,25 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY . .
+COPY src/SicakSoguk.Api/SicakSoguk.Api.csproj src/SicakSoguk.Api/
+COPY src/SicakSoguk.Shared/SicakSoguk.Shared.csproj src/SicakSoguk.Shared/
 RUN dotnet restore src/SicakSoguk.Api/SicakSoguk.Api.csproj
-RUN dotnet publish src/SicakSoguk.Api/SicakSoguk.Api.csproj -c Release -o /app/publish --no-restore
+
+COPY src/SicakSoguk.Api/ src/SicakSoguk.Api/
+COPY src/SicakSoguk.Shared/ src/SicakSoguk.Shared/
+RUN dotnet publish src/SicakSoguk.Api/SicakSoguk.Api.csproj \
+    -c Release \
+    -o /app/publish \
+    --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
-COPY --from=build /app/publish .
 
+ENV ASPNETCORE_URLS=http://+:8080
 ENV ASPNETCORE_ENVIRONMENT=Production
-ENV ASPNETCORE_URLS=http://0.0.0.0:5170
-EXPOSE 5170
+EXPOSE 8080
+
+COPY --from=build /app/publish .
+USER $APP_UID
 
 ENTRYPOINT ["dotnet", "SicakSoguk.Api.dll"]
